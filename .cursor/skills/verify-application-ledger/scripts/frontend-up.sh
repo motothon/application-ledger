@@ -12,10 +12,8 @@ if port_listening "$port"; then
   exit 1
 fi
 record "starting frontend on port ${port}"
-(
-  cd "${VERIFY_ROOT}/frontend"
-  exec npx next start -p "${port}"
-) >>"${VERIFY_OUT}/frontend.log" 2>&1 &
+setsid bash -c "cd \"${VERIFY_ROOT}/frontend\" && exec npx next start -p \"${port}\"" \
+  >>"${VERIFY_OUT}/frontend.log" 2>&1 &
 pid=$!
 state_write frontendPid "$pid"
 state_write frontendPort "$port"

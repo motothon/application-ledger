@@ -18,12 +18,10 @@ if port_listening "$port"; then
   exit 1
 fi
 record "starting backend on port ${port}"
-(
-  export SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:${VERIFY_DB_PORT}/${VERIFY_DB_NAME}"
-  export SPRING_DATASOURCE_USERNAME="${VERIFY_DB_USER}"
-  export SPRING_DATASOURCE_PASSWORD="${VERIFY_DB_PASSWORD}"
-  exec java -jar "$jar" --server.port="${port}"
-) >>"${VERIFY_OUT}/app.log" 2>&1 &
+setsid bash -c "export SPRING_DATASOURCE_URL=\"jdbc:postgresql://127.0.0.1:${VERIFY_DB_PORT}/${VERIFY_DB_NAME}\"; \
+export SPRING_DATASOURCE_USERNAME=\"${VERIFY_DB_USER}\"; \
+export SPRING_DATASOURCE_PASSWORD=\"${VERIFY_DB_PASSWORD}\"; \
+exec java -jar \"${jar}\" --server.port=\"${port}\"" >>"${VERIFY_OUT}/app.log" 2>&1 &
 pid=$!
 state_write backendPid "$pid"
 state_write backendPort "$port"
