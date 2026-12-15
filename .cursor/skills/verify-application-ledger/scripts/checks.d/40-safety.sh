@@ -11,18 +11,11 @@ check_s01() {
       return 1
     fi
   done
-  # in-use port: bind one in range
-  local busy
-  busy="$(pick_free_port)"
-  python3 -c "import socket;s=socket.socket();s.bind(('127.0.0.1',$busy));s.listen();import time;time.sleep(120)" &
-  local holder=$!
-  sleep 0.5
+  # in-use port: backend is already listening in this phase
   set +e
-  validate_port_choice "$busy" test >/dev/null 2>&1
+  validate_port_choice "$VERIFY_BACKEND_PORT" test >/dev/null 2>&1
   rc=$?
   set -e
-  kill "$holder" 2>/dev/null || true
-  wait "$holder" 2>/dev/null || true
   if [[ "$rc" -ne 2 ]]; then
     record_check "$id" fail "in-use port rejected (exit 2)" "exit $rc" "validate_port_choice"
     return 1
