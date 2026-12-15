@@ -9,7 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "generate:api": "openapi-typescript ../openapi/openapi.yaml -o src/api/schema.d.ts",
-    "check:api": "npm run generate:api && git -C .. diff --exit-code -- frontend/src/api/schema.d.ts"
+    "check:api": "mkdir -p .openapi-check && openapi-typescript ../openapi/openapi.yaml -o .openapi-check/schema.d.ts && diff -q .openapi-check/schema.d.ts src/api/schema.d.ts"
   },
   "dependencies": {
     "next": "15.5.29",
