@@ -7,20 +7,24 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "generate:api": "openapi-typescript ../openapi/openapi.yaml -o src/api/schema.d.ts",
+    "check:api": "npm run generate:api && git -C .. diff --exit-code -- frontend/src/api/schema.d.ts"
   },
   "dependencies": {
+    "next": "15.5.29",
+    "openapi-fetch": "^0.17.0",
     "react": "19.1.0",
-    "react-dom": "19.1.0",
-    "next": "15.5.29"
+    "react-dom": "19.1.0"
   },
   "devDependencies": {
-    "typescript": "^5",
+    "@eslint/eslintrc": "^3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
-    "@eslint/eslintrc": "^3"
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5"
   }
 }

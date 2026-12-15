@@ -58,3 +58,14 @@ npm run dev            # 開発サーバー
 - **確認方法**（実行したコマンドや手順）を書く。
 - テストの件数などの数字は書かない。
 - ロックファイルと生成物を除いた差分が **500 行を超える**ときは、その理由を書く。
+
+## OpenAPI（仕様と生成）
+
+契約の正は **`openapi/openapi.yaml`**。業務 API の実装はまだ置かない。
+
+| 対象 | 生成 | 置き場・git |
+|------|------|-------------|
+| Backend | `./mvnw verify` 内で OpenAPI Generator（spring / `interfaceOnly`） | `backend/target/generated-sources/openapi/` のみ。**コミットしない** |
+| Frontend | `npm run generate:api`（openapi-typescript） | `frontend/src/api/schema.d.ts` を**コミットする** |
+
+**生成物は手で直さない。** 仕様か生成設定を直して再生成する。フロントのずれ確認は `frontend/` で `npm run check:api`（再生成後に `schema.d.ts` の差分があれば失敗）。
