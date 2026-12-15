@@ -19,12 +19,21 @@ kill_pid() {
   fi
   if kill -0 "$pid" 2>/dev/null; then
     record "stopping ${label} pid ${pid}"
+    local child
+    while IFS= read -r child; do
+      [[ -z "$child" ]] && continue
+      kill "$child" 2>/dev/null || true
+    done < <(pgrep -P "$pid" 2>/dev/null || true)
     kill "$pid" 2>/dev/null || true
-    for _ in $(seq 1 15); do
+    for _ in $(seq 1 20); do
       kill -0 "$pid" 2>/dev/null || return 0
       sleep 1
     done
     kill -9 "$pid" 2>/dev/null || true
+    while IFS= read -r child; do
+      [[ -z "$child" ]] && continue
+      kill -9 "$child" 2>/dev/null || true
+    done < <(pgrep -P "$pid" 2>/dev/null || true)
   fi
 }
 
