@@ -10,7 +10,7 @@
 | Frontend | Next.js (App Router), React, TypeScript（`strict`） |
 | テスト（Backend） | JUnit 5, Testcontainers（PostgreSQL 実機） |
 
-静的解析（Checkstyle 等）や PIT は入れない。本 PR 範囲外: ログイン、Flyway、OpenAPI 実装、本番運用一式。
+静的解析（Checkstyle 等）や PIT は入れない。本 PR 範囲外: ログイン、OpenAPI 実装、本番運用一式。
 
 ## ディレクトリ
 
@@ -51,6 +51,10 @@ npm run dev            # 開発サーバー
 ## 検証スキル（T2）
 
 検証担当用: `.cursor/skills/verify-application-ledger/`。`scripts/doctor.sh` のあと `scripts/run.sh --suite all`。Backend/Frontend はポート **5671〜5699**（8080・4813・3000 は使わない）。証拠は `verification-artifacts/`。
+
+## DB マイグレーション（Flyway）
+
+スキーマ変更は `backend/src/main/resources/db/migration/` の SQL に書く（起動時・テスト時に Flyway が適用）。テーブル制約の正しさは Testcontainers の **実 PostgreSQL** で JUnit から確かめる（H2 等への置き換えなし）。
 
 ## Pull Request の書き方
 
