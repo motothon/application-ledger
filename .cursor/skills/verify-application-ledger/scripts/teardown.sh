@@ -2,6 +2,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERIFY_SKILL="${VERIFY_SKILL:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
+VERIFY_ROOT="${VERIFY_ROOT:-$(cd "${VERIFY_SKILL}/../../.." && pwd)}"
+export VERIFY_SKILL VERIFY_ROOT
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 
