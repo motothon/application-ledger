@@ -54,11 +54,11 @@ port_in_range() {
 port_listening() {
   local port="$1"
   if command -v ss >/dev/null 2>&1; then
-    ss -ltn 2>/dev/null | grep -q ":${port} "
+    ss -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"
     return
   fi
   if command -v lsof >/dev/null 2>&1; then
-    lsof -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1
     return
   fi
   timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/${port}" 2>/dev/null

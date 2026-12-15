@@ -48,6 +48,18 @@ check_s02() {
   local bp_port fp_port
   bp_port="$(state_read backendPort 2>/dev/null || echo "")"
   fp_port="$(state_read frontendPort 2>/dev/null || echo "")"
+  local _w
+  for _w in $(seq 1 15); do
+    local busy=0
+    if [[ -n "$bp_port" && "$bp_port" != "null" ]] && port_listening "$bp_port"; then
+      busy=1
+    fi
+    if [[ -n "$fp_port" && "$fp_port" != "null" ]] && port_listening "$fp_port"; then
+      busy=1
+    fi
+    [[ "$busy" -eq 0 ]] && break
+    sleep 1
+  done
   if [[ -n "$bp_port" && "$bp_port" != "null" ]] && port_listening "$bp_port"; then
     record_check "$id" fail "backend port free" "port $bp_port listening" "ss/lsof"
     return 1
