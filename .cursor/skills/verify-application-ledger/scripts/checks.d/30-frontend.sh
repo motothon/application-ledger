@@ -3,6 +3,7 @@ check_f01() {
   local log="${VERIFY_OUT}/frontend-build.log"
   : >"$log"
   record "F01: frontend ci/typecheck/build"
+  rm -rf "${VERIFY_ROOT}/frontend/.next"
   (cd "${VERIFY_ROOT}/frontend" && npm ci >>"$log" 2>&1 && npm run typecheck >>"$log" 2>&1 && npm run build >>"$log" 2>&1)
   local ec=$?
   if [[ "$ec" -ne 0 ]]; then

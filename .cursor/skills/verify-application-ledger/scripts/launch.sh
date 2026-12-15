@@ -13,6 +13,10 @@ if [[ ! -f "$jar" ]]; then
   (cd "${VERIFY_ROOT}/backend" && ./mvnw -B -DskipTests package >>"${VERIFY_OUT}/verify.log" 2>&1)
 fi
 
+if port_listening "$port"; then
+  record "backend port ${port} already in use before start"
+  exit 1
+fi
 record "starting backend on port ${port}"
 (
   export SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:${VERIFY_DB_PORT}/${VERIFY_DB_NAME}"
@@ -25,13 +29,13 @@ state_write backendPid "$pid"
 state_write backendPort "$port"
 
 for _ in $(seq 1 60); do
-  if curl -sS -o /dev/null -w '' "http://127.0.0.1:${port}/" 2>/dev/null; then
-    record "backend responding on ${port} pid ${pid}"
-    exit 0
-  fi
   if ! kill -0 "$pid" 2>/dev/null; then
     record "backend process exited"
     exit 1
+  fi
+  if port_listening "$port" && curl -sS -o /dev/null -w '' "http://127.0.0.1:${port}/" 2>/dev/null; then
+    record "backend responding on ${port} pid ${pid}"
+    exit 0
   fi
   sleep 1
 done

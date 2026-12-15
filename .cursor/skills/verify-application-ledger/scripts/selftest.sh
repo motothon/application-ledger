@@ -55,8 +55,24 @@ kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
 ok "run.sh rejects forbidden/in-use ports (exit 2)"
 
 # (a) wrong heading in policy → F02 fail
+copy_repo() {
+  local dest="$1"
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  tar -C "$VERIFY_ROOT" \
+    --exclude=./verification-artifacts \
+    --exclude=./frontend/node_modules \
+    --exclude=./frontend/.next \
+    --exclude=./backend/target \
+    --exclude=./.git \
+    -cf - . | tar -C "$dest" -xf -
+  git -C "$dest" init -q
+  git -C "$dest" add -A
+  git -C "$dest" commit -q -m "selftest snapshot"
+}
+
 WORKDIR="/tmp/verify-al-selftest-$(date +%s)"
-cp -a "$VERIFY_ROOT" "$WORKDIR"
+copy_repo "$WORKDIR"
 trap 'rm -rf "$WORKDIR"' EXIT
 python3 - <<PY
 import json
@@ -91,8 +107,8 @@ grep $'F02\tfail' "${WORKDIR}/verification-artifacts/selftest-wrong-page/checks.
 ok "wrong page h1 fails F02"
 
 # (c) dirty tree fails B02
-rm -rf "$WORKDIR"
-cp -a "$VERIFY_ROOT" "$WORKDIR"
+WORKDIR="/tmp/verify-al-selftest-dirty-$(date +%s)"
+copy_repo "$WORKDIR"
 echo x >>"${WORKDIR}/README.md"
 set +e
 "${WORKDIR}/.cursor/skills/verify-application-ledger/scripts/run.sh" --suite backend --out "${WORKDIR}/verification-artifacts/selftest-dirty" >>"$LOG" 2>&1
@@ -104,7 +120,7 @@ ok "dirty tracked file fails B02"
 
 # (e) teardown leaves unrelated sleep + postgres container
 WORKDIR2="/tmp/verify-al-selftest-teardown-$(date +%s)"
-cp -a "$VERIFY_ROOT" "$WORKDIR2"
+copy_repo "$WORKDIR2"
 sleep 600 &
 sleep_pid=$!
 decoy="verify-al-decoy-$$"
