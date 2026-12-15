@@ -32,9 +32,6 @@ CREATE TABLE status_histories (
     ),
     CONSTRAINT status_histories_returned_reason_check CHECK (
         to_status <> 'RETURNED'
-        OR (
-            reason IS NOT NULL
-            AND regexp_replace(reason, '\s', '', 'g') <> ''
-        )
+        OR (reason IS NOT NULL AND reason !~ '^[[:space:]]*$')
     )
 );

@@ -10,7 +10,7 @@
 | Frontend | Next.js (App Router), React, TypeScript（`strict`） |
 | テスト（Backend） | JUnit 5, Testcontainers（PostgreSQL 実機） |
 
-静的解析（Checkstyle 等）や PIT は入れない。本 PR 範囲外: ログイン、OpenAPI 実装、本番運用一式。
+静的解析（Checkstyle 等）や PIT は入れない。本 PR 範囲外: ログイン、Flyway、OpenAPI 実装、本番運用一式。
 
 ## ディレクトリ
 

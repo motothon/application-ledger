@@ -120,8 +120,8 @@ class DatabaseConstraintsTest {
 
 	@ParameterizedTest
 	@NullAndEmptySource
-	@ValueSource(strings = { " ", "  \t  " })
-	void statusHistoriesReturnedRequiresNonBlankReason(String reason) {
+	@ValueSource(strings = { " ", "\t", "\n", " \t\n\r " })
+	void statusHistoriesReturnedRejectsWhitespaceOnlyReason(String reason) {
 		long applicationId = insertApplication("A-000007", "RETURNED");
 		assertThatThrownBy(() -> insertHistory(applicationId, "IN_REVIEW", "RETURNED", "operator", reason))
 				.isInstanceOf(DataIntegrityViolationException.class);
