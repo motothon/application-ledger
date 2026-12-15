@@ -1,0 +1,11 @@
+{
+  "heading": "申請受付台帳",
+  "forbiddenPorts": [8080, 4813, 3000],
+  "portRange": { "min": 5671, "max": 5699 },
+  "db": {
+    "image": "postgres:16-alpine",
+    "username": "verify",
+    "password": "verify",
+    "database": "application_ledger"
+  }
+}

@@ -48,6 +48,10 @@ npm run dev            # 開発サーバー
 - `SPRING_DATASOURCE_USERNAME`
 - `SPRING_DATASOURCE_PASSWORD`
 
+## 検証スキル（T2）
+
+検証担当用: `.cursor/skills/verify-application-ledger/`。`scripts/doctor.sh` のあと `scripts/run.sh --suite all`。Backend/Frontend はポート **5671〜5699**（8080・4813・3000 は使わない）。証拠は `verification-artifacts/`。
+
 ## Pull Request の書き方
 
 - **何を・なぜ**を、学ぶ人が追える粒度で書く（細かすぎず粗すぎず）。
