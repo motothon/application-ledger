@@ -41,6 +41,8 @@ export VERIFY_POLICY_FILE="${VERIFY_SKILL}/policy.json"
 source "${SCRIPT_DIR}/lib/common.sh"
 init_state_file
 
+export VERIFY_DB_UP=false VERIFY_BACKEND_LAUNCHED=false VERIFY_FRONTEND_LAUNCHED=false
+
 STARTED_AT="$(date -Iseconds)"
 
 if [[ -n "$BACKEND_PORT" ]]; then
@@ -79,50 +81,98 @@ if ! VERIFY_OUT="$OUT_DIR" "${SCRIPT_DIR}/doctor.sh" >>"${OUT_DIR}/doctor.txt" 2
   exit 2
 fi
 
-set +e
-eval "$("${SCRIPT_DIR}/db-up.sh")"
-db_ec=$?
-set -e
-if [[ "$db_ec" -ne 0 ]]; then
-  "${SCRIPT_DIR}/teardown.sh" || true
-  exit 1
-fi
-
 _check_registry=()
+_post_teardown_registry=()
 for f in "${SCRIPT_DIR}"/checks.d/*.sh; do
   # shellcheck source=/dev/null
   source "$f"
 done
 
+need_db=false
+for entry in "${_check_registry[@]}"; do
+  IFS='|' read -r _id suite dep _func _desc <<<"$entry"
+  _suite_matches "$suite" "$SUITE" || continue
+  case "$dep" in
+    db|backend) need_db=true ;;
+  esac
+done
+
+if [[ "$need_db" == true ]]; then
+  set +e
+  db_env="$("${SCRIPT_DIR}/db-up.sh")"
+  db_ec=$?
+  set -e
+  if [[ "$db_ec" -ne 0 ]]; then
+    "${SCRIPT_DIR}/teardown.sh" || true
+    exit 1
+  fi
+  # shellcheck disable=SC1090
+  eval "$db_env"
+  VERIFY_DB_UP=true
+  export VERIFY_DB_UP
+fi
+
 RUN_FAILURES=0
 DESC_LINES=()
 METHOD_LINES=()
 
-run_registered_checks() {
-  local when="$1"
-  local id suite phase func desc
-  for entry in "${_check_registry[@]}"; do
-    IFS='|' read -r id suite phase func desc <<<"$entry"
-    [[ "$phase" == "$when" ]] || continue
-    _suite_matches "$suite" "$SUITE" || continue
-    DESC_LINES+=("${id}|${desc}")
-    METHOD_LINES+=("${id}|${func}")
-    record "check ${id} (${func})"
-    set +e
-    if ! "$func" "$id"; then
-      RUN_FAILURES=$((RUN_FAILURES + 1))
-    fi
-    set -e
-  done
+run_one_check() {
+  local id="$1" dep="$2" func="$3" desc="$4"
+  case "$dep" in
+    backend)
+      if ! ensure_backend_started; then
+        record_check "$id" fail "backend started" "launch failed" "${VERIFY_OUT}/app.log"
+        RUN_FAILURES=$((RUN_FAILURES + 1))
+        return
+      fi
+      ;;
+    frontend)
+      if ! ensure_frontend_started; then
+        record_check "$id" fail "frontend started" "start failed" "${VERIFY_OUT}/frontend.log"
+        RUN_FAILURES=$((RUN_FAILURES + 1))
+        return
+      fi
+      ;;
+    db)
+      if [[ "${VERIFY_DB_UP}" != true ]]; then
+        record_check "$id" fail "database running" "db not started" "db-up"
+        RUN_FAILURES=$((RUN_FAILURES + 1))
+        return
+      fi
+      ;;
+  esac
+  DESC_LINES+=("${id}|${desc}")
+  METHOD_LINES+=("${id}|${func}")
+  record "check ${id} (${func})"
+  set +e
+  if ! "$func" "$id"; then
+    RUN_FAILURES=$((RUN_FAILURES + 1))
+  fi
+  set -e
 }
 
-run_registered_checks "main"
+for entry in "${_check_registry[@]}"; do
+  IFS='|' read -r id suite dep func desc <<<"$entry"
+  _suite_matches "$suite" "$SUITE" || continue
+  run_one_check "$id" "$dep" "$func" "$desc"
+done
 
 set +e
 "${SCRIPT_DIR}/teardown.sh"
 set -e
 
-run_registered_checks "post-teardown"
+for entry in "${_post_teardown_registry[@]}"; do
+  IFS='|' read -r id suite func desc <<<"$entry"
+  _suite_matches "$suite" "$SUITE" || continue
+  DESC_LINES+=("${id}|${desc}")
+  METHOD_LINES+=("${id}|${func}")
+  record "check ${id} (${func}) [after teardown]"
+  set +e
+  if ! "$func" "$id"; then
+    RUN_FAILURES=$((RUN_FAILURES + 1))
+  fi
+  set -e
+done
 
 {
   printf '%s\n' "${DESC_LINES[@]}"
@@ -130,7 +180,7 @@ run_registered_checks "post-teardown"
 {
   printf '%s\n' "${METHOD_LINES[@]}"
 } >"${OUT_DIR}/.method-lines"
-python3 - "$OUT_DIR" "$sha" "$STARTED_AT" "$SUITE" "$BACKEND_PORT" "$FRONTEND_PORT" "$VERIFY_DB_PORT" <<'PY'
+python3 - "$OUT_DIR" "$sha" "$STARTED_AT" "$SUITE" "$BACKEND_PORT" "$FRONTEND_PORT" "${VERIFY_DB_PORT:-0}" <<'PY'
 import json, sys
 out, sha, started, suite, bp, fp, dbp = sys.argv[1:8]
 desc, methods = {}, {}
@@ -150,7 +200,7 @@ meta = {
     "sha": sha,
     "startedAt": started,
     "commands": ["doctor.sh", f"run.sh --suite {suite}"],
-    "ports": {"backend": int(bp), "frontend": int(fp), "db": int(dbp)},
+    "ports": {"backend": int(bp), "frontend": int(fp), "db": int(dbp) if int(dbp) else None},
     "descriptions": desc,
     "methods": methods,
 }

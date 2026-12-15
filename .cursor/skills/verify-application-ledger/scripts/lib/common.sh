@@ -103,9 +103,41 @@ validate_port_choice() {
 }
 
 _check_registry=()
+_post_teardown_registry=()
+VERIFY_DB_UP="${VERIFY_DB_UP:-false}"
+VERIFY_BACKEND_LAUNCHED="${VERIFY_BACKEND_LAUNCHED:-false}"
+VERIFY_FRONTEND_LAUNCHED="${VERIFY_FRONTEND_LAUNCHED:-false}"
+
 register() {
-  local id="$1" suite="$2" phase="$3" func="$4" desc="$5"
-  _check_registry+=("${id}|${suite}|${phase}|${func}|${desc}")
+  local id="$1" suite="$2" dep="$3" func="$4" desc="$5"
+  _check_registry+=("${id}|${suite}|${dep}|${func}|${desc}")
+}
+
+register_after_teardown() {
+  local id="$1" suite="$2" func="$3" desc="$4"
+  _post_teardown_registry+=("${id}|${suite}|${func}|${desc}")
+}
+
+ensure_backend_started() {
+  if [[ "${VERIFY_BACKEND_LAUNCHED}" == true ]]; then
+    return 0
+  fi
+  if ! "${VERIFY_SKILL}/scripts/launch.sh"; then
+    return 1
+  fi
+  VERIFY_BACKEND_LAUNCHED=true
+  export VERIFY_BACKEND_LAUNCHED
+}
+
+ensure_frontend_started() {
+  if [[ "${VERIFY_FRONTEND_LAUNCHED}" == true ]]; then
+    return 0
+  fi
+  if ! "${VERIFY_SKILL}/scripts/frontend-up.sh"; then
+    return 1
+  fi
+  VERIFY_FRONTEND_LAUNCHED=true
+  export VERIFY_FRONTEND_LAUNCHED
 }
 
 record_check() {

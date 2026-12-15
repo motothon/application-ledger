@@ -18,10 +18,6 @@ check_f02() {
   local id="$1"
   local expected
   expected="$(policy_heading)"
-  if ! "${VERIFY_SKILL}/scripts/frontend-up.sh"; then
-    record_check "$id" fail "GET / 200 and h1 exact" "frontend failed to start" "${VERIFY_OUT}/frontend.log"
-    return 1
-  fi
   sleep 1
   local code body_base
   body_base="frontend-root"
@@ -47,5 +43,5 @@ PY
   return 1
 }
 
-register F01 frontend main check_f01 "npm ci, typecheck, build"
-register F02 frontend main check_f02 "frontend h1 heading exact match"
+register F01 frontend none check_f01 "npm ci, typecheck, build"
+register F02 frontend frontend check_f02 "frontend h1 heading exact match"

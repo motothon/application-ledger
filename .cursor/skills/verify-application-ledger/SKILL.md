@@ -149,7 +149,7 @@ result="$(db_query "${VERIFY_SKILL}/scripts/sql/connection.sql" connection)"
 | `scripts/selftest.sh` | 自己検査 |
 | `scripts/cleanup.sh` | 一時片付け |
 | `scripts/report-gen.py` | summary.json / report.md |
-| `scripts/lib/common.sh` | register, http, expect_*, db_query, record |
+| `scripts/lib/common.sh` | register（第3引数: db/backend/frontend/none）, register_after_teardown, http, expect_*, db_query, record |
 
 ## 確かめられないこと
 

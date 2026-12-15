@@ -53,10 +53,6 @@ check_b03() {
 
 check_b04() {
   local id="$1"
-  if ! "${VERIFY_SKILL}/scripts/launch.sh"; then
-    record_check "$id" fail "backend HTTP response" "launch failed" "${VERIFY_OUT}/app.log"
-    return 1
-  fi
   if grep -qiE 'Exception|ERROR.*Application' "${VERIFY_OUT}/app.log" 2>/dev/null; then
     if grep -qi 'Started ApplicationLedgerApplication' "${VERIFY_OUT}/app.log"; then
       :
@@ -75,16 +71,16 @@ check_b05() {
   local id="$1"
   local code
   code="$(http GET "http://127.0.0.1:${VERIFY_BACKEND_PORT}/nope" "" "" "${VERIFY_OUT}/http")"
-  if [[ "$code" -ge 500 ]]; then
-    record_check "$id" fail "status < 500" "$code" "${VERIFY_OUT}/http"
+  if [[ -z "$code" || "$code" == "000" || "$code" -ge 500 ]]; then
+    record_check "$id" fail "valid HTTP status < 500" "${code:-empty}" "${VERIFY_OUT}/http"
     return 1
   fi
-  record_check "$id" pass "status < 500" "$code" "${VERIFY_OUT}/http"
+  record_check "$id" pass "valid HTTP status < 500" "$code" "${VERIFY_OUT}/http"
   return 0
 }
 
-register B01 backend main check_b01 "./mvnw verify: success, PostgreSqlConnectionTest"
-register B02 backend main check_b02 "git status clean after build"
-register B03 backend main check_b03 "PostgreSQL select version()"
-register B04 backend main check_b04 "backend jar starts and responds"
-register B05 backend main check_b05 "GET unknown path not 5xx"
+register B01 backend none check_b01 "./mvnw verify: success, PostgreSqlConnectionTest"
+register B02 backend none check_b02 "git status clean after build"
+register B03 backend db check_b03 "PostgreSQL select version()"
+register B04 backend backend check_b04 "backend jar starts and responds"
+register B05 backend backend check_b05 "GET unknown path not 5xx"

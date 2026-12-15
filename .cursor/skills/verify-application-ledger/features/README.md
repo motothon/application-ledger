@@ -24,10 +24,10 @@ check_reg_01() {
   expect_status "$id" 201 "$code" "${VERIFY_OUT}/http"
 }
 
-register REG01 registration main check_reg_01 "POST /applications 201"
+register REG01 registration backend check_reg_01 "POST /applications 201"
 ```
 
-`register` の第2引数はスイート名（`run.sh --suite registration` で絞れる）。第3引数は `main`（通常）または `post-teardown`。第4引数は関数。第5引数は report.md に出る説明。
+`register` の第2引数はスイート名（`run.sh --suite registration` で絞れる）。第3引数はそのチェックに必要なもの（`db` / `backend` / `frontend` / `none`）。`run.sh` がスイートに含まれるチェックを見て DB 起動・Backend 起動・Frontend 起動を行う。teardown 後だけ実行するチェックは `register_after_teardown`。第4引数は関数。第5引数は report.md に出る説明。
 
 2. **`features/<機能>.md`** — ユーザー視点の確かめ方（事前条件、curl/DB の手順、落とし穴）。
 
@@ -39,15 +39,15 @@ register REG01 registration main check_reg_01 "POST /applications 201"
 
 | 機能 | タスク | スイート例 | checks.d 案 | features |
 |------|--------|------------|-------------|----------|
-| OpenAPI 仕様と生成 | T3 | `openapi` | `30-openapi.sh`（番号は既存と衝突しない末尾） | `openapi.md` |
-| DB（Flyway） | T4 | `db` | `40-flyway.sh` | `db-schema.md` |
-| 登録 API | T5 | `registration` | `50-registration.sh` | `registration.md` |
-| 一覧 API | T5 | `list` | `51-list.sh` | `list.md` |
-| 詳細 API | T5 | `detail` | `52-detail.sh` | `detail.md` |
-| 状態変更 | T6 | `status-change` | `60-status-change.sh` | `status-change.md` |
+| OpenAPI 仕様と生成 | T3 | `openapi` | `50-openapi.sh` | `openapi.md` |
+| DB（Flyway） | T4 | `db` | `51-flyway.sh` | `db-schema.md` |
+| 登録 API | T5 | `registration` | `52-registration.sh` | `registration.md` |
+| 一覧 API | T5 | `list` | `53-list.sh` | `list.md` |
+| 詳細 API | T5 | `detail` | `54-detail.sh` | `detail.md` |
+| 状態変更 | T6 | `status-change` | `55-status-change.sh` | `status-change.md` |
 | 許さない遷移 | T6 | `status-change` | 同上に追加 | 同上 |
-| 409 同時更新 | T6 | `concurrency` | `61-concurrency.sh` | `concurrency.md` |
-| 画面（Playwright） | T7 | `ui` | `70-ui.sh`（Playwright 導入後） | `ui.md` |
-| 統合シナリオ | 統合 | `integration` | `80-integration.sh` | `integration.md` |
+| 409 同時更新 | T6 | `concurrency` | `56-concurrency.sh` | `concurrency.md` |
+| 画面（Playwright） | T7 | `ui` | `57-ui.sh`（Playwright 導入後） | `ui.md` |
+| 統合シナリオ | 統合 | `integration` | `58-integration.sh` | `integration.md` |
 
 確かめる内容の詳細はスキル `SKILL.md` の「機能ごとの確かめ方」表を正とする。

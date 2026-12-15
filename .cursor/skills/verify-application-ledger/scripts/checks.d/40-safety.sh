@@ -72,5 +72,5 @@ check_s02() {
   return 0
 }
 
-register S01 safety main check_s01 "forbidden and in-use ports rejected"
-register S02 safety post-teardown check_s02 "teardown removes recorded pids and container"
+register S01 safety backend check_s01 "forbidden and in-use ports rejected"
+register_after_teardown S02 safety check_s02 "teardown removes recorded pids and container"

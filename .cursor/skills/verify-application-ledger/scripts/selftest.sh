@@ -17,6 +17,25 @@ export VERIFY_SKILL VERIFY_ROOT
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 
+copy_repo() {
+  local dest="$1"
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  tar -C "$VERIFY_ROOT" \
+    --exclude=./verification-artifacts \
+    --exclude=./frontend/node_modules \
+    --exclude=./frontend/.next \
+    --exclude=./backend/target \
+    --exclude=./.git \
+    -cf - . | tar -C "$dest" -xf -
+  git -C "$dest" init -q
+  git -C "$dest" add -A
+  git -C "$dest" \
+    -c user.name="verify-application-ledger-selftest" \
+    -c user.email="verify-selftest@local.invalid" \
+    commit -q -m "selftest snapshot"
+}
+
 log "=== selftest verify-application-ledger ==="
 
 # (b) expect_status / expect_json mismatch detection
@@ -55,22 +74,6 @@ kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
 ok "run.sh rejects forbidden/in-use ports (exit 2)"
 
 # (a) wrong heading in policy → F02 fail
-copy_repo() {
-  local dest="$1"
-  rm -rf "$dest"
-  mkdir -p "$dest"
-  tar -C "$VERIFY_ROOT" \
-    --exclude=./verification-artifacts \
-    --exclude=./frontend/node_modules \
-    --exclude=./frontend/.next \
-    --exclude=./backend/target \
-    --exclude=./.git \
-    -cf - . | tar -C "$dest" -xf -
-  git -C "$dest" init -q
-  git -C "$dest" add -A
-  git -C "$dest" commit -q -m "selftest snapshot"
-}
-
 WORKDIR="/tmp/verify-al-selftest-$(date +%s)"
 copy_repo "$WORKDIR"
 trap 'rm -rf "$WORKDIR"' EXIT

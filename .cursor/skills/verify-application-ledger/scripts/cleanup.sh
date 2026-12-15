@@ -5,20 +5,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERIFY_SKILL="$(cd "${SCRIPT_DIR}/.." && pwd)"
 VERIFY_ROOT="$(cd "${VERIFY_SKILL}/../../.." && pwd)"
 
-export VERIFY_SKILL VERIFY_ROOT VERIFY_OUT="${VERIFY_OUT:-${VERIFY_ROOT}/verification-artifacts/_cleanup}"
-export VERIFY_STATE_FILE="${VERIFY_STATE_FILE:-${VERIFY_OUT}/state.json}"
+export VERIFY_SKILL VERIFY_ROOT
 
-# shellcheck source=lib/common.sh
-source "${SCRIPT_DIR}/lib/common.sh"
+shopt -s nullglob
+for state_file in "${VERIFY_ROOT}"/verification-artifacts/*/state.json; do
+  [[ -f "$state_file" ]] || continue
+  VERIFY_OUT="$(dirname "$state_file")"
+  export VERIFY_OUT VERIFY_STATE_FILE="$state_file"
+  "${SCRIPT_DIR}/teardown.sh" || true
+done
+shopt -u nullglob
 
 rm -rf "${VERIFY_ROOT}/verification-artifacts/_doctor" \
-  "${VERIFY_ROOT}/verification-artifacts/_cleanup" \
   "${VERIFY_ROOT}/verification-artifacts/_selftest" 2>/dev/null || true
-
-if [[ -f "$VERIFY_STATE_FILE" ]]; then
-  "${SCRIPT_DIR}/teardown.sh" || true
-fi
-
-# temp dirs from selftest
 rm -rf /tmp/verify-al-selftest-* 2>/dev/null || true
 exit 0
