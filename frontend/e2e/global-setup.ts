@@ -20,6 +20,7 @@ export default async function globalSetup(): Promise<void> {
   mkdirSync(authDir, { recursive: true });
   await saveStorage("applicant1", path.join(authDir, "applicant1.json"));
   await saveStorage("approver1", path.join(authDir, "approver1.json"));
+  await saveStorage("norole1", path.join(authDir, "norole1.json"));
 }
 
 function resetDatabase(): void {

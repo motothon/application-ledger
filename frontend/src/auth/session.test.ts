@@ -4,7 +4,7 @@
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTVerifyGetKey } from "jose";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { jwksUrl, operatorName, verifyAccessToken } from "./access-token";
+import { jwksUrl, operatorName, rolesClaim, verifyAccessToken } from "./access-token";
 import { readAuthConfig } from "./config";
 import { sessionCookie, sessionCookieSecure } from "./cookie";
 import { runOrLog } from "./log";
@@ -23,6 +23,7 @@ describe("セッション Cookie", () => {
     idToken: "id-token-SENTINEL",
     accessExpiresAtMs: 5_000,
     name: "申請 一郎",
+    roles: ["applicant"],
   });
 
   it("封じた値から元に戻り、改ざんと別の秘密では読めない", () => {
@@ -41,8 +42,26 @@ describe("セッション Cookie", () => {
     expect(unseal(`${parts[0]}.${parts[1]}.${parts[2]}.${shortTag}`, SECRET)).toBeNull();
   });
 
-  it("画面に渡すのは名前だけ", () => {
-    expect(visibleAccount(session())).toEqual({ name: "申請 一郎" });
+  it("画面に渡すのは名前とロールだけで、トークンは渡さない", () => {
+    const account = visibleAccount(session());
+    expect(account).toEqual({ name: "申請 一郎", roles: ["applicant"] });
+    expect(account).not.toHaveProperty("accessToken");
+    expect(account).not.toHaveProperty("refreshToken");
+    expect(account).not.toHaveProperty("idToken");
+  });
+
+  it("ロールが無い、または文字列の配列でないセッションは読まない", () => {
+    const stored = session();
+    const withoutRoles = {
+      accessToken: stored.accessToken,
+      refreshToken: stored.refreshToken,
+      idToken: stored.idToken,
+      accessExpiresAtMs: stored.accessExpiresAtMs,
+      name: stored.name,
+    };
+    expect(unsealSession(seal(withoutRoles, SECRET), SECRET)).toBeNull();
+    expect(unsealSession(seal({ ...stored, roles: "applicant" }, SECRET), SECRET)).toBeNull();
+    expect(unsealSession(seal({ ...stored, roles: ["applicant", 1] }, SECRET), SECRET)).toBeNull();
   });
 
   it("HttpOnly と SameSite=Lax。https のときだけ Secure", () => {
@@ -152,8 +171,8 @@ describe("アクセストークンの aud と name", () => {
   it("aud が文字列でも配列でも API を含めば name を返す", async () => {
     const asString = await sign(privateKey, { name: "申請 一郎", aud: "application-ledger-api" });
     const asArray = await sign(privateKey, { name: "承認 花子", aud: ["other", "application-ledger-api"] });
-    expect(await verifyAccessToken(asString, { issuer, key })).toEqual({ name: "申請 一郎" });
-    expect(await verifyAccessToken(asArray, { issuer, key })).toEqual({ name: "承認 花子" });
+    expect(await verifyAccessToken(asString, { issuer, key })).toEqual({ name: "申請 一郎", roles: [] });
+    expect(await verifyAccessToken(asArray, { issuer, key })).toEqual({ name: "承認 花子", roles: [] });
   });
 
   it("aud が違う、name が空や長すぎ、期限切れなら拒み、ログにトークンを出さない", async () => {
@@ -173,6 +192,46 @@ describe("アクセストークンの aud と name", () => {
     spy.mockRestore();
   });
 
+  it("roles は文字列の配列だけを残し、無い・文字列ひとつ・混在は捨てる", async () => {
+    const applicant = await sign(privateKey, {
+      name: "申請 一郎",
+      aud: "application-ledger-api",
+      roles: ["applicant"],
+    });
+    const both = await sign(privateKey, {
+      name: "承認 花子",
+      aud: "application-ledger-api",
+      roles: ["approver", "applicant"],
+    });
+    const asString = await sign(privateKey, {
+      name: "申請 一郎",
+      aud: "application-ledger-api",
+      roles: "applicant",
+    });
+    const mixed = await sign(privateKey, {
+      name: "申請 一郎",
+      aud: "application-ledger-api",
+      roles: ["applicant", 1, "", "approver"],
+    });
+    const absent = await sign(privateKey, { name: "権限 なし", aud: "application-ledger-api" });
+    expect(await verifyAccessToken(applicant, { issuer, key })).toEqual({
+      name: "申請 一郎",
+      roles: ["applicant"],
+    });
+    expect(await verifyAccessToken(both, { issuer, key })).toEqual({
+      name: "承認 花子",
+      roles: ["approver", "applicant"],
+    });
+    expect(await verifyAccessToken(asString, { issuer, key })).toEqual({ name: "申請 一郎", roles: [] });
+    expect(await verifyAccessToken(mixed, { issuer, key })).toEqual({
+      name: "申請 一郎",
+      roles: ["applicant", "approver"],
+    });
+    expect(await verifyAccessToken(absent, { issuer, key })).toEqual({ name: "権限 なし", roles: [] });
+    expect(rolesClaim({})).toEqual([]);
+    expect(rolesClaim({ roles: "approver" })).toEqual([]);
+  });
+
   it("JWKS の URL は issuer の配下", () => {
     expect(jwksUrl("http://localhost:5673/realms/application-ledger").href).toBe(
       "http://localhost:5673/realms/application-ledger/protocol/openid-connect/certs",
@@ -187,6 +246,7 @@ function sessionOf(accessExpiresAtMs: number, accessToken: string): Session {
     idToken: "id",
     accessExpiresAtMs,
     name: "申請 一郎",
+    roles: ["applicant"],
   };
 }
 

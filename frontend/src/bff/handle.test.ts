@@ -14,6 +14,7 @@ function session(overrides: Partial<Session> = {}): Session {
     idToken: "old-id-token",
     accessExpiresAtMs: 1_000,
     name: "申請 一郎",
+    roles: ["applicant"],
     ...overrides,
   };
 }

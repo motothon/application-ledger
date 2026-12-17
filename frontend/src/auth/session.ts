@@ -6,6 +6,7 @@ export type Session = {
   idToken: string;
   accessExpiresAtMs: number;
   name: string;
+  roles: string[];
 };
 
 export type LoginTransaction = {
@@ -14,8 +15,14 @@ export type LoginTransaction = {
   returnTo: string;
 };
 
-export function visibleAccount(session: Session): { name: string } {
-  return { name: session.name };
+/** 画面に渡してよいもの。トークンは含めない。 */
+export type VisibleAccount = {
+  name: string;
+  roles: readonly string[];
+};
+
+export function visibleAccount(session: Session): VisibleAccount {
+  return { name: session.name, roles: [...session.roles] };
 }
 
 export function sealSession(session: Session, secret: string): string {
@@ -53,7 +60,8 @@ function isSession(value: unknown): value is Session {
     nonEmpty(record.idToken) &&
     nonEmpty(record.name) &&
     typeof record.accessExpiresAtMs === "number" &&
-    Number.isFinite(record.accessExpiresAtMs)
+    Number.isFinite(record.accessExpiresAtMs) &&
+    isStringList(record.roles)
   );
 }
 
@@ -67,4 +75,8 @@ function isLogin(value: unknown): value is LoginTransaction {
 
 function nonEmpty(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
