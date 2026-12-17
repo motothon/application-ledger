@@ -63,6 +63,19 @@ describe("BFF の中継", () => {
     spy.mockRestore();
   });
 
+  it("セッションが無いときは 401 で、backend を呼ばずに Cookie を捨てさせる", async () => {
+    const fetchImpl = vi.fn();
+    const refresh = vi.fn();
+    const result = await handleBff(request(`${app}/bff/applications`, "GET"), {
+      ...deps(session(), 1_000, refresh, fetchImpl),
+      session: null,
+    });
+    expect(result.status).toBe(401);
+    expect(result.clearSession).toBe(true);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("POST の Origin が違う、または無いときは 403 で backend を呼ばない", async () => {
     const fetchImpl = vi.fn();
     const current = session({ accessExpiresAtMs: 5_000 });

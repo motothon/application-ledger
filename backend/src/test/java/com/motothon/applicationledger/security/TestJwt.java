@@ -41,12 +41,11 @@ public final class TestJwt {
 	private TestJwt() {
 	}
 
-	/** アプリの設定に、テスト用の JWKS と issuer を渡す。 */
+	/** アプリの設定に、テスト用の JWKS と issuer を渡す。audiences は本番の application.properties の値をそのまま使う。 */
 	public static void register(DynamicPropertyRegistry registry) {
 		registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> ISSUER);
 		registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
 				() -> "http://127.0.0.1:" + JWKS_SERVER.getAddress().getPort() + "/jwks");
-		registry.add("spring.security.oauth2.resourceserver.jwt.audiences", () -> AUDIENCE);
 	}
 
 	public static Builder token() {
