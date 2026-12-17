@@ -3,17 +3,20 @@
 import { useState } from "react";
 
 import type { ApplicationStatus, StatusChangeRequest } from "@/api/applications";
+import { visibleStatusActions } from "@/domain/role";
 import { actionsFor } from "@/domain/status";
 import { prepareStatusChange } from "@/domain/status-change";
 
 export function StatusChangePanel({
   status,
+  roles,
   version,
   pending,
   serverReasonError,
   onSubmit,
 }: {
   status: ApplicationStatus;
+  roles: readonly string[];
   version: number;
   pending: boolean;
   serverReasonError: string | null;
@@ -21,11 +24,14 @@ export function StatusChangePanel({
 }) {
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
-  const actions = actionsFor(status);
+  const actions = visibleStatusActions(status, roles);
   const shownReasonError = reasonError ?? serverReasonError;
 
   if (actions.length === 0) {
-    return <p>この申請はこれ以上状態を変えられません。</p>;
+    if (actionsFor(status).length === 0) {
+      return <p>この申請はこれ以上状態を変えられません。</p>;
+    }
+    return null;
   }
 
   const needsReason = actions.some((action) => action.needsReason);

@@ -6,11 +6,19 @@ import { StatusChangePanel } from "@/components/status-change-panel";
 import { StatusText } from "@/components/status-text";
 import { STATUS_LABEL } from "@/domain/status";
 
-function renderPanel(status: ApplicationStatus, version = 4, serverReasonError: string | null = null) {
+const bothRoles = ["applicant", "approver"];
+
+function renderPanel(
+  status: ApplicationStatus,
+  version = 4,
+  serverReasonError: string | null = null,
+  roles: readonly string[] = bothRoles,
+) {
   const onSubmit = vi.fn();
   render(
     <StatusChangePanel
       status={status}
+      roles={roles}
       version={version}
       pending={false}
       serverReasonError={serverReasonError}
@@ -98,5 +106,61 @@ describe("状態ごとのボタン", () => {
   it("サーバーが返した理由の message を理由欄の近くに出す", () => {
     renderPanel("IN_REVIEW", 1, "サーバーが拒否しました");
     expect(document.getElementById("return-reason-error")?.textContent).toBe("サーバーが拒否しました");
+  });
+});
+
+const BUTTONS = ["審査開始", "承認", "差戻し", "再提出"] as const;
+const FINISHED = "この申請はこれ以上状態を変えられません。";
+
+/** 契約の権限表と actionsFor の両方を満たすボタン。期待値は表で固定する。 */
+const roleStatusButtons: {
+  name: string;
+  roles: string[];
+  status: ApplicationStatus;
+  buttons: string[];
+}[] = [
+  { name: "ロールなし", roles: [], status: "RECEIVED", buttons: [] },
+  { name: "ロールなし", roles: [], status: "IN_REVIEW", buttons: [] },
+  { name: "ロールなし", roles: [], status: "RETURNED", buttons: [] },
+  { name: "ロールなし", roles: [], status: "APPROVED", buttons: [] },
+  { name: "applicant", roles: ["applicant"], status: "RECEIVED", buttons: [] },
+  { name: "applicant", roles: ["applicant"], status: "IN_REVIEW", buttons: [] },
+  { name: "applicant", roles: ["applicant"], status: "RETURNED", buttons: ["再提出"] },
+  { name: "applicant", roles: ["applicant"], status: "APPROVED", buttons: [] },
+  { name: "approver", roles: ["approver"], status: "RECEIVED", buttons: ["審査開始"] },
+  { name: "approver", roles: ["approver"], status: "IN_REVIEW", buttons: ["承認", "差戻し"] },
+  { name: "approver", roles: ["approver"], status: "RETURNED", buttons: [] },
+  { name: "approver", roles: ["approver"], status: "APPROVED", buttons: [] },
+  { name: "両方", roles: ["approver", "applicant"], status: "RECEIVED", buttons: ["審査開始"] },
+  { name: "両方", roles: ["approver", "applicant"], status: "IN_REVIEW", buttons: ["承認", "差戻し"] },
+  { name: "両方", roles: ["approver", "applicant"], status: "RETURNED", buttons: ["再提出"] },
+  { name: "両方", roles: ["approver", "applicant"], status: "APPROVED", buttons: [] },
+  { name: "未知のロール", roles: ["administrator"], status: "RECEIVED", buttons: [] },
+  { name: "未知のロール", roles: ["administrator"], status: "IN_REVIEW", buttons: [] },
+  { name: "未知のロール", roles: ["administrator"], status: "RETURNED", buttons: [] },
+  { name: "未知のロール", roles: ["administrator"], status: "APPROVED", buttons: [] },
+];
+
+describe("ロールと状態の全組み合わせで出るボタン", () => {
+  it.each(roleStatusButtons)("$name × $status", ({ roles, status, buttons }) => {
+    renderPanel(status, 1, null, roles);
+    for (const label of BUTTONS) {
+      const button = screen.queryByRole("button", { name: label });
+      if (buttons.includes(label)) {
+        expect(button).toBeTruthy();
+      } else {
+        expect(button).toBeNull();
+      }
+    }
+    if (status === "APPROVED") {
+      expect(screen.getByText(FINISHED)).toBeTruthy();
+    } else {
+      expect(screen.queryByText(FINISHED)).toBeNull();
+    }
+    if (buttons.includes("差戻し")) {
+      expect(screen.getByLabelText("理由")).toBeTruthy();
+    } else {
+      expect(screen.queryByLabelText("理由")).toBeNull();
+    }
   });
 });

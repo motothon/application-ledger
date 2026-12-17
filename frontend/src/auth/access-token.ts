@@ -18,10 +18,15 @@ export function remoteJwks(issuer: string): JWTVerifyGetKey {
   return jwks;
 }
 
+export type VerifiedAccess = {
+  name: string;
+  roles: string[];
+};
+
 export async function verifyAccessToken(
   accessToken: string,
   options: { issuer: string; key: JWTVerifyGetKey },
-): Promise<{ name: string } | null> {
+): Promise<VerifiedAccess | null> {
   try {
     const { payload } = await jwtVerify(accessToken, options.key, {
       issuer: options.issuer,
@@ -31,10 +36,29 @@ export async function verifyAccessToken(
     if (!name) {
       return null;
     }
-    return { name };
+    return { name, roles: rolesClaim(payload) };
   } catch {
     return null;
   }
+}
+
+/**
+ * トップレベルの roles（文字列の配列）だけを取る。
+ * 無い、配列でない（文字列ひとつを含む）、要素が文字列でないときは、その分を捨てる。
+ * API と同じく、文字列ひとつの roles では権限を渡さない。
+ */
+export function rolesClaim(payload: JWTPayload): string[] {
+  const claim = payload.roles;
+  if (!Array.isArray(claim)) {
+    return [];
+  }
+  const roles: string[] = [];
+  for (const entry of claim) {
+    if (typeof entry === "string" && entry.length > 0) {
+      roles.push(entry);
+    }
+  }
+  return roles;
 }
 
 const MAX_NAME_LENGTH = 100;

@@ -125,5 +125,6 @@ async function sessionFromTokenResponse(
     idToken,
     accessExpiresAtMs: accessExpires,
     name: verified.name,
+    roles: verified.roles,
   };
 }

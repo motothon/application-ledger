@@ -1,13 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
 
-import { readAuthConfig } from "@/auth/config";
-import { SESSION_COOKIE } from "@/auth/constants";
-import { accessTokenNeedsRefresh } from "@/auth/refresh";
-import { safeReturnTo } from "@/auth/return-to";
-import { unsealSession, visibleAccount } from "@/auth/session";
+import { currentAccount } from "@/auth/current-account";
 import { SessionHeader } from "@/components/session-header";
 
 import "./globals.css";
@@ -34,7 +28,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const account = await signedInAccount();
+  const account = await currentAccount();
   return (
     <html lang="ja">
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
@@ -45,26 +39,3 @@ export default async function RootLayout({
   );
 }
 
-async function signedInAccount(): Promise<{ name: string } | null> {
-  const jar = await cookies();
-  const raw = jar.get(SESSION_COOKIE)?.value;
-  if (!raw) {
-    return null;
-  }
-  let secret: string;
-  try {
-    secret = readAuthConfig().sessionSecret;
-  } catch {
-    console.error("auth config rejected");
-    redirect("/login");
-  }
-  const session = unsealSession(raw, secret);
-  if (!session) {
-    redirect("/login");
-  }
-  const returnTo = safeReturnTo((await headers()).get("x-ledger-return-to"));
-  if (accessTokenNeedsRefresh(Date.now(), session.accessExpiresAtMs)) {
-    redirect(`/session/continue?returnTo=${encodeURIComponent(returnTo)}`);
-  }
-  return visibleAccount(session);
-}

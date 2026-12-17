@@ -6,6 +6,7 @@ export const test = base;
 export { expect };
 
 export const approverStorage = path.join(process.cwd(), "e2e/.auth/approver1.json");
+export const noroleStorage = path.join(process.cwd(), "e2e/.auth/norole1.json");
 
 export async function registerApplication(
   page: Page,

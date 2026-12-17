@@ -23,7 +23,7 @@ type Phase =
   | { kind: "failed"; failure: Failure }
   | { kind: "ready"; application: ApplicationDetail; failure: Failure | null };
 
-export function DetailView({ id }: { id: string }) {
+export function DetailView({ id, roles }: { id: string; roles: readonly string[] }) {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [pending, setPending] = useState(false);
@@ -85,6 +85,7 @@ export function DetailView({ id }: { id: string }) {
       {phase.kind === "ready" ? (
         <DetailBody
           application={phase.application}
+          roles={roles}
           failure={phase.failure}
           pending={pending}
           onReload={reload}
@@ -97,12 +98,14 @@ export function DetailView({ id }: { id: string }) {
 
 function DetailBody({
   application,
+  roles,
   failure,
   pending,
   onReload,
   onSubmit,
 }: {
   application: ApplicationDetail;
+  roles: readonly string[];
   failure: Failure | null;
   pending: boolean;
   onReload: () => void;
@@ -161,6 +164,7 @@ function DetailBody({
       <StatusChangePanel
         key={`${application.status}:${application.version}`}
         status={application.status}
+        roles={roles}
         version={application.version}
         pending={pending}
         serverReasonError={serverFields.reason ?? null}
