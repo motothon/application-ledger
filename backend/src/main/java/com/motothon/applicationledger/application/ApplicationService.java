@@ -121,7 +121,8 @@ public class ApplicationService {
 	 * <li>操作した人が空白だけ、または差戻しの理由が無い・空白だけなら入力エラー（400）。
 	 * 許されない遷移と重なっても、こちらを先に返す。</li>
 	 * <li>今の状態からその toStatus へ進めなければ衝突（409）。version が違っていても遷移を先に見る。</li>
-	 * <li>version が一致する行だけを更新する。一致しなければ衝突（409）。履歴を1件足す。</li>
+	 * <li>読んだ version とリクエストの version が違えば衝突（409）。同じなら、その version の行だけを更新する。
+	 * 更新できなければ衝突（409）。履歴を1件足す。</li>
 	 * </ol>
 	 * 更新と履歴追加は同じトランザクション。例外で戻るときはどちらも残らない。
 	 * 差戻し以外の reason は無視し、履歴の reason は null。changedBy は引数で受け取らない。
@@ -143,12 +144,17 @@ public class ApplicationService {
 		if (!change.isAllowedFrom(from)) {
 			throw new StatusConflictException("その状態変更はできません");
 		}
+		// 遷移を見た行の version と、画面が送った version が違うなら書かない。
+		// ここで比べないと、先に別の更新がその version まで進んだ行へ書いてしまう。
+		long requestedVersion = request.getVersion();
+		if (current.version() != requestedVersion) {
+			throw new StatusConflictException("ほかの更新と重なりました。最新の内容を確認してください");
+		}
 		OffsetDateTime now = OffsetDateTime.now(clock);
-		long expectedVersion = request.getVersion();
 		boolean updated = applications.updateIfVersionMatches(
 				id,
 				change.toStatus().getValue(),
-				expectedVersion,
+				current.version(),
 				now);
 		if (!updated) {
 			throw new StatusConflictException("ほかの更新と重なりました。最新の内容を確認してください");

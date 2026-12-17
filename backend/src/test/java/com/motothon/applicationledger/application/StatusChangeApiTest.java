@@ -196,6 +196,19 @@ class StatusChangeApiTest {
 	}
 
 	@Test
+	void versionNewerThanTheRowIsConflict() throws Exception {
+		long id = applicationIn("RECEIVED");
+		StoredApplication before = readStored(id);
+		HttpResult result = change(id, changeJson("IN_REVIEW", before.version() + 1, null), "reviewer");
+		assertConflict(result, "ほかの更新と重なりました。最新の内容を確認してください");
+		StoredApplication after = readStored(id);
+		assertThat(after.status()).isEqualTo(before.status());
+		assertThat(after.version()).isEqualTo(before.version());
+		assertThat(after.updatedAt()).isEqualTo(before.updatedAt());
+		assertThat(after.historyCount()).isEqualTo(before.historyCount());
+	}
+
+	@Test
 	void staleVersionOnAllowedTransitionIsConflict() throws Exception {
 		long id = applicationIn("IN_REVIEW");
 		jdbc.update("UPDATE applications SET version = 4 WHERE id = ?", id);
