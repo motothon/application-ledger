@@ -41,13 +41,13 @@ SQL
   record "UI: playwright"
   if ! (
     cd "$frontend" &&
-      API_BASE_URL="http://127.0.0.1:${VERIFY_BACKEND_PORT}" \
-      FRONTEND_BASE_URL="http://127.0.0.1:${VERIFY_FRONTEND_PORT}" \
-      PGHOST=127.0.0.1 \
-      PGPORT="${VERIFY_DB_PORT}" \
-      PGUSER="${VERIFY_DB_USER}" \
-      PGPASSWORD="${VERIFY_DB_PASSWORD}" \
-      PGDATABASE="${VERIFY_DB_NAME}" \
+      export API_BASE_URL="http://127.0.0.1:${VERIFY_BACKEND_PORT}" &&
+      export FRONTEND_BASE_URL="http://127.0.0.1:${VERIFY_FRONTEND_PORT}" &&
+      export PGHOST=127.0.0.1 &&
+      export PGPORT="${VERIFY_DB_PORT}" &&
+      export PGUSER="${VERIFY_DB_USER}" &&
+      export PGPASSWORD="${VERIFY_DB_PASSWORD}" &&
+      export PGDATABASE="${VERIFY_DB_NAME}" &&
       npx playwright install chromium >>"$log" 2>&1 &&
       npx playwright test >>"$log" 2>&1
   ); then
