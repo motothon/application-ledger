@@ -60,11 +60,15 @@ public class ApplicationService {
 		// 不正な操作者では INSERT しない。名前そのものは履歴メソッドが ScopedValue から読む。
 		ensureOperatorValid();
 		OffsetDateTime now = OffsetDateTime.now(clock);
+		String applicationNo = ApplicationNumbers.format(applications.nextSequenceValue());
 		long id = applications.insert(
-				applications.nextApplicationNo(),
+				applicationNo,
 				request.getApplicantName(),
 				request.getTitle(),
 				request.getBody(),
+				ApplicationStatus.RECEIVED.getValue(),
+				INITIAL_VERSION,
+				now,
 				now);
 		writeInitialHistory(id, now);
 		return get(id);
@@ -114,7 +118,13 @@ public class ApplicationService {
 	 */
 	void writeInitialHistory(long applicationId, OffsetDateTime changedAt) {
 		String changedBy = currentOperatorName();
-		histories.insertReceived(applicationId, changedBy, changedAt);
+		histories.insert(
+				applicationId,
+				null,
+				ApplicationStatus.RECEIVED.getValue(),
+				changedBy,
+				null,
+				changedAt);
 	}
 
 	private void ensureOperatorValid() {
@@ -122,16 +132,17 @@ public class ApplicationService {
 	}
 
 	private String currentOperatorName() {
-		String trimmed = OperatorContext.requireRaw().trim();
-		if (trimmed.isEmpty()) {
+		String raw = OperatorContext.requireRaw();
+		if (isWhitespaceOnly(raw)) {
 			throw new InvalidInputException(List.of(
 					new InputError(OperatorContext.HEADER_NAME, "空白のみは指定できません")));
 		}
-		if (trimmed.length() > OPERATOR_NAME_MAX) {
+		String name = raw.strip();
+		if (name.length() > OPERATOR_NAME_MAX) {
 			throw new InvalidInputException(List.of(
 					new InputError(OperatorContext.HEADER_NAME, "100文字以内で指定してください")));
 		}
-		return trimmed;
+		return name;
 	}
 
 	private static void rejectInvalidBody(CreateApplicationRequest request) {
@@ -155,13 +166,17 @@ public class ApplicationService {
 			errors.add(new InputError(field, "必須です"));
 			return;
 		}
-		if (value.isBlank()) {
+		if (isWhitespaceOnly(value)) {
 			errors.add(new InputError(field, "空白のみは指定できません"));
 			return;
 		}
 		if (value.length() > max) {
 			errors.add(new InputError(field, max + "文字以内で指定してください"));
 		}
+	}
+
+	private static boolean isWhitespaceOnly(String value) {
+		return value.strip().isEmpty();
 	}
 
 	private static int totalPages(long totalElements, int size) {

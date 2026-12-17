@@ -19,20 +19,28 @@ public class ApplicationRepository {
 		this.jdbc = jdbc;
 	}
 
-	public String nextApplicationNo() {
+	public long nextSequenceValue() {
 		Long sequence = jdbc.queryForObject("SELECT nextval('application_no_seq')", Long.class);
 		if (sequence == null) {
 			throw new IllegalStateException("application_no_seq did not return a value");
 		}
-		return ApplicationNumbers.format(sequence);
+		return sequence;
 	}
 
-	public long insert(String applicationNo, String applicantName, String title, String body, OffsetDateTime now) {
+	public long insert(
+			String applicationNo,
+			String applicantName,
+			String title,
+			String body,
+			String status,
+			long version,
+			OffsetDateTime createdAt,
+			OffsetDateTime updatedAt) {
 		Long id = jdbc.queryForObject(
 				"""
 				INSERT INTO applications
 				  (application_no, applicant_name, title, body, status, version, created_at, updated_at)
-				VALUES (?, ?, ?, ?, 'RECEIVED', 0, ?, ?)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 				RETURNING id
 				""",
 				Long.class,
@@ -40,8 +48,10 @@ public class ApplicationRepository {
 				applicantName,
 				title,
 				body,
-				now,
-				now);
+				status,
+				version,
+				createdAt,
+				updatedAt);
 		if (id == null) {
 			throw new IllegalStateException("application insert did not return id");
 		}

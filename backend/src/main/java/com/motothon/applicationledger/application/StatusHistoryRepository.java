@@ -21,15 +21,24 @@ public class StatusHistoryRepository {
 		this.jdbc = jdbc;
 	}
 
-	public void insertReceived(long applicationId, String changedBy, OffsetDateTime changedAt) {
+	public void insert(
+			long applicationId,
+			String fromStatus,
+			String toStatus,
+			String changedBy,
+			String reason,
+			OffsetDateTime changedAt) {
 		jdbc.update(
 				"""
 				INSERT INTO status_histories
 				  (application_id, from_status, to_status, changed_by, reason, changed_at)
-				VALUES (?, NULL, 'RECEIVED', ?, NULL, ?)
+				VALUES (?, ?, ?, ?, ?, ?)
 				""",
 				applicationId,
+				fromStatus,
+				toStatus,
 				changedBy,
+				reason,
 				changedAt);
 	}
 

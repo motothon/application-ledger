@@ -3,6 +3,9 @@ package com.motothon.applicationledger.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,7 +30,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -43,6 +51,8 @@ import com.motothon.applicationledger.api.model.CreateApplicationRequest;
 import com.motothon.applicationledger.api.model.StatusHistory;
 import com.motothon.applicationledger.operator.OperatorContext;
 import com.motothon.applicationledger.operator.OperatorNotBoundException;
+import com.motothon.applicationledger.web.ApiExceptionHandler;
+import com.motothon.applicationledger.web.ApplicationController;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @Testcontainers
@@ -65,6 +75,12 @@ class ApplicationApiTest {
 
 	@Autowired
 	ApplicationService applicationService;
+
+	@Autowired
+	ApplicationController applicationController;
+
+	@Autowired
+	ApiExceptionHandler apiExceptionHandler;
 
 	@Autowired
 	JdbcTemplate jdbc;
@@ -184,6 +200,52 @@ class ApplicationApiTest {
 		assertThat(errorFields(result)).contains("X-Operator-Name");
 		assertThat(applicationCount()).isZero();
 		assertThat(historyCount()).isZero();
+	}
+
+	@Test
+	void rejectsOperatorOfOnlyIdeographicSpaces() throws Exception {
+		HttpResult result = curlPost("\u3000\u3000", validJson("申請者", "題名", "本文"));
+		assertProblem(result, 400);
+		assertThat(errorFields(result)).contains("X-Operator-Name");
+		assertThat(applicationCount()).isZero();
+		assertThat(historyCount()).isZero();
+	}
+
+	@Test
+	void rejectsBodyOfOnlyIdeographicSpaces() throws Exception {
+		String json = objectMapper.writeValueAsString(Map.of(
+				"applicantName", "\u3000",
+				"title", "題名",
+				"body", "本文"));
+		HttpResult result = post(json, "operator");
+		assertProblem(result, 400);
+		assertThat(errorFields(result)).contains("applicantName");
+		assertThat(applicationCount()).isZero();
+	}
+
+	@Test
+	void duplicateApplicationNumberIsProblemDetail500() throws Exception {
+		jdbc.update(
+				"""
+				INSERT INTO applications
+				  (application_no, applicant_name, title, body, status, version, created_at, updated_at)
+				VALUES ('A-000001', '申請者', '既存', '本文', 'RECEIVED', 0, ?, ?)
+				""",
+				T0,
+				T0);
+		HttpResult result = post(validJson("申請者", "題名", "本文"), "operator");
+		assertProblem(result, 500);
+		assertThat(result.body()).doesNotContain(
+				"DataIntegrityViolation",
+				"PSQLException",
+				"duplicate",
+				"Exception",
+				"stack");
+		JsonNode body = objectMapper.readTree(result.body());
+		assertThat(body.has("trace")).isFalse();
+		assertThat(body.has("exception")).isFalse();
+		assertThat(body.has("errors")).isFalse();
+		assertThat(applicationCount()).isEqualTo(1);
 	}
 
 	@Test
@@ -434,8 +496,18 @@ class ApplicationApiTest {
 	@Test
 	void serviceRejectsOperatorBlankAndTooLong() {
 		assertServiceField(request("名", "題", "本文"), "   ", "X-Operator-Name");
+		assertServiceField(request("名", "題", "本文"), "\u3000\u3000", "X-Operator-Name");
 		assertServiceField(request("名", "題", "本文"), "a".repeat(101), "X-Operator-Name");
 		assertThat(applicationCount()).isZero();
+	}
+
+	@Test
+	void stripsSurroundingWhitespaceFromOperatorName() {
+		ApplicationDetail detail = withOperator("\u3000 yamada \u3000", () -> applicationService.create(
+				request("名", "題", "本文")));
+		assertThat(detail.getHistory()).singleElement()
+				.extracting(StatusHistory::getChangedBy)
+				.isEqualTo("yamada");
 	}
 
 	@Test
@@ -483,20 +555,40 @@ class ApplicationApiTest {
 	}
 
 	@Test
-	void writeInitialHistoryWithoutBoundOperatorThrows() {
+	void writeInitialHistoryWithoutBoundOperatorThrows() throws Exception {
 		assertThatThrownBy(() -> applicationService.writeInitialHistory(1L, T0))
 				.isInstanceOf(OperatorNotBoundException.class)
 				.hasMessageContaining("ScopedValue");
+		assertUnboundCreateIsProblem500();
 		assertThat(applicationCount()).isZero();
 		assertThat(historyCount()).isZero();
 	}
 
 	@Test
-	void createWithoutBoundOperatorThrowsAndWritesNothing() {
+	void createWithoutBoundOperatorThrowsAndWritesNothing() throws Exception {
 		assertThatThrownBy(() -> applicationService.create(request("名", "題", "本文")))
 				.isInstanceOf(OperatorNotBoundException.class);
+		assertUnboundCreateIsProblem500();
 		assertThat(applicationCount()).isZero();
 		assertThat(historyCount()).isZero();
+	}
+
+	private void assertUnboundCreateIsProblem500() throws Exception {
+		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(applicationController)
+				.setControllerAdvice(apiExceptionHandler)
+				.setMessageConverters(new JacksonJsonHttpMessageConverter())
+				.build();
+		var mvcResult = mockMvc.perform(MockMvcRequestBuilders.post("/applications")
+						.header(OperatorContext.HEADER_NAME, "operator")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(validJson("申請者", "題名", "本文")))
+				.andReturn();
+		HttpResult result = new HttpResult(
+				mvcResult.getResponse().getStatus(),
+				String.valueOf(mvcResult.getResponse().getContentType()),
+				mvcResult.getResponse().getContentAsString());
+		assertProblem(result, 500);
+		assertThat(result.body()).doesNotContain("ScopedValue", "OperatorNotBoundException");
 	}
 
 	@Test
@@ -637,6 +729,40 @@ class ApplicationApiTest {
 	private int historyCount() {
 		Integer count = jdbc.queryForObject("SELECT count(*) FROM status_histories", Integer.class);
 		return count == null ? 0 : count;
+	}
+
+	private HttpResult curlPost(String operator, String json) throws Exception {
+		Path dir = Files.createTempDirectory("al-curl");
+		Path headers = dir.resolve("headers");
+		Path body = dir.resolve("body");
+		ProcessBuilder builder = new ProcessBuilder(
+				"curl",
+				"-sS",
+				"-D",
+				headers.toString(),
+				"-o",
+				body.toString(),
+				"-w",
+				"%{http_code}",
+				"-H",
+				"Content-Type: application/json",
+				"-H",
+				"X-Operator-Name: " + operator,
+				"--data-binary",
+				"@-",
+				"http://127.0.0.1:" + port + "/applications");
+		builder.environment().put("LC_ALL", "C.UTF-8");
+		Process process = builder.start();
+		process.getOutputStream().write(json.getBytes(StandardCharsets.UTF_8));
+		process.getOutputStream().close();
+		String code = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+		assertThat(process.waitFor()).isZero();
+		String contentType = Files.readAllLines(headers).stream()
+				.filter(line -> line.toLowerCase().startsWith("content-type:"))
+				.map(line -> line.substring(line.indexOf(':') + 1).trim())
+				.findFirst()
+				.orElse("");
+		return new HttpResult(Integer.parseInt(code), contentType, Files.readString(body));
 	}
 
 	private HttpResult post(String json, String operator) throws Exception {

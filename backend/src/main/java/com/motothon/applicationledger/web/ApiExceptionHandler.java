@@ -4,9 +4,13 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +20,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -24,7 +29,6 @@ import com.motothon.applicationledger.application.ApplicationNotFoundException;
 import com.motothon.applicationledger.application.InputError;
 import com.motothon.applicationledger.application.InvalidInputException;
 import com.motothon.applicationledger.operator.OperatorContext;
-import com.motothon.applicationledger.operator.OperatorNotBoundException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -33,14 +37,11 @@ import jakarta.validation.ConstraintViolationException;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ApiExceptionHandler {
 
+	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
 	@ExceptionHandler(InvalidInputException.class)
 	ResponseEntity<ProblemDetail> invalidInput(InvalidInputException ex, HttpServletRequest request) {
 		return badRequest(request, ex.getErrors());
-	}
-
-	@ExceptionHandler(OperatorNotBoundException.class)
-	ResponseEntity<ProblemDetail> operatorNotBound(OperatorNotBoundException ex, HttpServletRequest request) {
-		return badRequest(request, List.of(new InputError(OperatorContext.HEADER_NAME, "必須です")));
 	}
 
 	@ExceptionHandler(MissingRequestHeaderException.class)
@@ -171,6 +172,31 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	ResponseEntity<ProblemDetail> unreadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
 		return badRequest(request, List.of(new InputError("body", "JSONとして読めません")));
+	}
+
+	@ExceptionHandler(Exception.class)
+	ResponseEntity<ProblemDetail> unexpected(Exception ex, HttpServletRequest request) {
+		if (ex instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
+			return clientError(response);
+		}
+		log.error("Unhandled error", ex);
+		return problem(
+				HttpStatus.INTERNAL_SERVER_ERROR,
+				"Internal Server Error",
+				"サーバーで問題が発生しました",
+				request,
+				null);
+	}
+
+	private static ResponseEntity<ProblemDetail> clientError(ErrorResponse response) {
+		HttpStatusCode status = response.getStatusCode();
+		ProblemDetail body = response.getBody();
+		if (body == null) {
+			body = ProblemDetail.forStatus(status);
+		}
+		return ResponseEntity.status(status)
+				.contentType(MediaType.APPLICATION_PROBLEM_JSON)
+				.body(body);
 	}
 
 	private static ResponseEntity<ProblemDetail> badRequest(HttpServletRequest request, List<InputError> errors) {
