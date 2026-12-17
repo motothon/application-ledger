@@ -8,8 +8,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -44,6 +42,7 @@ import com.motothon.applicationledger.api.model.ApplicationStatus;
 import com.motothon.applicationledger.api.model.StatusChangeRequest;
 import com.motothon.applicationledger.operator.OperatorContext;
 import com.motothon.applicationledger.operator.OperatorNotBoundException;
+import com.motothon.applicationledger.security.TestJwt;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @Testcontainers
@@ -65,6 +64,7 @@ class StatusChangeApiTest {
 		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);
+		TestJwt.register(registry);
 	}
 
 	@org.springframework.boot.test.web.server.LocalServerPort
@@ -356,49 +356,6 @@ class StatusChangeApiTest {
 	}
 
 	@Test
-	void missingOperatorIsBadRequest() throws Exception {
-		long id = applicationIn("RECEIVED");
-		StoredApplication before = readStored(id);
-		HttpResult result = change(id, changeJson("IN_REVIEW", before.version(), null), null);
-		assertProblem(result, 400);
-		assertThat(errorFields(result)).contains("X-Operator-Name");
-		assertThat(readStored(id)).isEqualTo(before);
-	}
-
-	@Test
-	void blankOperatorIsBadRequest() throws Exception {
-		long id = applicationIn("RECEIVED");
-		StoredApplication before = readStored(id);
-		// HttpClient は空白だけのヘッダーを落とすので、curl でサーバーまで届ける。
-		HttpResult spaces = curlChange(id, changeJson("IN_REVIEW", before.version(), null), "   ");
-		assertProblem(spaces, 400);
-		assertThat(errorFields(spaces)).contains("X-Operator-Name");
-		assertThat(readStored(id)).isEqualTo(before);
-
-		HttpResult ideographic = curlChange(id, changeJson("IN_REVIEW", before.version(), null), "\u3000\u3000");
-		assertProblem(ideographic, 400);
-		assertThat(fieldError(ideographic, "X-Operator-Name").get("message").asText()).contains("空白");
-		assertThat(readStored(id)).isEqualTo(before);
-	}
-
-	@Test
-	void serviceRejectsWhitespaceOnlyOperator() {
-		long id = withOperator("registrar", () -> applicationService.create(createRequest()).getId());
-		StoredApplication before = readStored(id);
-		StatusChangeRequest request = new StatusChangeRequest(ApplicationStatus.IN_REVIEW, 0L);
-		for (String operator : List.of("   ", "\t", "\n", "\u3000", " \u3000 ")) {
-			assertThatThrownBy(() -> withOperator(operator, () -> applicationService.changeStatus(id, request)))
-					.isInstanceOfSatisfying(InvalidInputException.class, ex -> assertThat(ex.getErrors())
-							.singleElement()
-							.satisfies(error -> {
-								assertThat(error.field()).isEqualTo("X-Operator-Name");
-								assertThat(error.message()).contains("空白");
-							}));
-			assertThat(readStored(id)).isEqualTo(before);
-		}
-	}
-
-	@Test
 	void stripsOperatorNameOnStatusChange() throws Exception {
 		long id = applicationIn("RECEIVED");
 		HttpResult result = change(id, changeJson("IN_REVIEW", 0, null), "  reviewer  ");
@@ -422,30 +379,13 @@ class StatusChangeApiTest {
 		assertThat(errorFields(badStatus)).contains("toStatus");
 		assertThat(readStored(id)).isEqualTo(before);
 
-		// 全角スペースはヘッダーとして届く。申請が無いので、空白の判定より先に 404。
-		HttpResult blankOperator = curlChange(999999L, changeJson("IN_REVIEW", 0, null), "\u3000");
-		assertProblem(blankOperator, 404);
-		assertThat(readStored(id)).isEqualTo(before);
-
-		// 半角空白だけのヘッダーはコンテナが欠落として扱うので、申請を探す前に 400。
-		HttpResult asciiBlank = curlChange(999999L, changeJson("IN_REVIEW", 0, null), "   ");
-		assertProblem(asciiBlank, 400);
-		assertThat(errorFields(asciiBlank)).contains("X-Operator-Name");
-		assertThat(readStored(id)).isEqualTo(before);
-	}
-
-	@Test
-	void missingApplicationIsReportedBeforeOperatorErrors() {
-		StatusChangeRequest request = new StatusChangeRequest(ApplicationStatus.IN_REVIEW, 0L);
-		assertThatThrownBy(() -> withOperator("   ", () -> applicationService.changeStatus(999999L, request)))
-				.isInstanceOf(ApplicationNotFoundException.class);
 	}
 
 	@Test
 	void changeStatusReadsOperatorFromScopedValue() {
 		long id = withOperator("registrar", () -> applicationService.create(createRequest()).getId());
 		StatusChangeRequest request = new StatusChangeRequest(ApplicationStatus.IN_REVIEW, 0L);
-		var detail = withOperator("  審査担当  ", () -> applicationService.changeStatus(id, request));
+		var detail = withOperator("審査担当", () -> applicationService.changeStatus(id, request));
 		assertThat(detail.getStatus()).isEqualTo(ApplicationStatus.IN_REVIEW);
 		assertThat(detail.getHistory()).hasSize(2);
 		assertThat(detail.getHistory().get(1).getChangedBy()).isEqualTo("審査担当");
@@ -656,59 +596,23 @@ class StatusChangeApiTest {
 	}
 
 	private HttpResult post(String json, String operator) throws Exception {
-		HttpRequest.Builder builder = HttpRequest.newBuilder(uri("/applications"))
+		HttpRequest request = HttpRequest.newBuilder(uri("/applications"))
 				.timeout(Duration.ofSeconds(20))
 				.header("Content-Type", "application/json")
-				.POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
-		if (operator != null) {
-			builder.header(OperatorContext.HEADER_NAME, operator);
-		}
-		return exchange(builder.build());
+				.header("Authorization", TestJwt.bearerForAll(operator))
+				.POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+				.build();
+		return exchange(request);
 	}
 
 	private HttpResult change(long id, String json, String operator) throws Exception {
-		HttpRequest.Builder builder = HttpRequest.newBuilder(uri("/applications/" + id + "/status-changes"))
+		HttpRequest request = HttpRequest.newBuilder(uri("/applications/" + id + "/status-changes"))
 				.timeout(Duration.ofSeconds(20))
 				.header("Content-Type", "application/json")
-				.POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
-		if (operator != null) {
-			builder.header(OperatorContext.HEADER_NAME, operator);
-		}
-		return exchange(builder.build());
-	}
-
-	private HttpResult curlChange(long id, String json, String operator) throws Exception {
-		Path dir = Files.createTempDirectory("al-status");
-		Path headers = dir.resolve("headers");
-		Path body = dir.resolve("body");
-		ProcessBuilder builder = new ProcessBuilder(
-				"curl",
-				"-sS",
-				"-D",
-				headers.toString(),
-				"-o",
-				body.toString(),
-				"-w",
-				"%{http_code}",
-				"-H",
-				"Content-Type: application/json",
-				"-H",
-				"X-Operator-Name: " + operator,
-				"--data-binary",
-				"@-",
-				"http://127.0.0.1:" + port + "/applications/" + id + "/status-changes");
-		builder.environment().put("LC_ALL", "C.UTF-8");
-		Process process = builder.start();
-		process.getOutputStream().write(json.getBytes(StandardCharsets.UTF_8));
-		process.getOutputStream().close();
-		String code = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-		assertThat(process.waitFor()).isZero();
-		String contentType = Files.readAllLines(headers).stream()
-				.filter(line -> line.toLowerCase().startsWith("content-type:"))
-				.map(line -> line.substring(line.indexOf(':') + 1).trim())
-				.findFirst()
-				.orElse("");
-		return new HttpResult(Integer.parseInt(code), contentType, Files.readString(body));
+				.header("Authorization", TestJwt.bearerForAll(operator))
+				.POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+				.build();
+		return exchange(request);
 	}
 
 	private HttpResult exchange(HttpRequest request) throws Exception {

@@ -3,9 +3,6 @@ package com.motothon.applicationledger.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -33,7 +30,12 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -51,6 +53,7 @@ import com.motothon.applicationledger.api.model.CreateApplicationRequest;
 import com.motothon.applicationledger.api.model.StatusHistory;
 import com.motothon.applicationledger.operator.OperatorContext;
 import com.motothon.applicationledger.operator.OperatorNotBoundException;
+import com.motothon.applicationledger.security.TestJwt;
 import com.motothon.applicationledger.web.ApiExceptionHandler;
 import com.motothon.applicationledger.web.ApplicationController;
 
@@ -68,6 +71,7 @@ class ApplicationApiTest {
 		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);
+		TestJwt.register(registry);
 	}
 
 	@org.springframework.boot.test.web.server.LocalServerPort
@@ -184,31 +188,6 @@ class ApplicationApiTest {
 		assertProblem(result, 400);
 		assertThat(errorFields(result)).contains("body");
 		assertThat(applicationCount()).isZero();
-	}
-
-	@ParameterizedTest
-	@CsvSource({ "MISSING", "BLANK", "TOO_LONG" })
-	void rejectsInvalidOperator(String kind) throws Exception {
-		String header = switch (kind) {
-			case "MISSING" -> null;
-			case "BLANK" -> "   ";
-			case "TOO_LONG" -> "a".repeat(101);
-			default -> throw new IllegalArgumentException(kind);
-		};
-		HttpResult result = post(validJson("applicant", "title", "body"), header);
-		assertProblem(result, 400);
-		assertThat(errorFields(result)).contains("X-Operator-Name");
-		assertThat(applicationCount()).isZero();
-		assertThat(historyCount()).isZero();
-	}
-
-	@Test
-	void rejectsOperatorOfOnlyIdeographicSpaces() throws Exception {
-		HttpResult result = curlPost("\u3000\u3000", validJson("申請者", "題名", "本文"));
-		assertProblem(result, 400);
-		assertThat(errorFields(result)).contains("X-Operator-Name");
-		assertThat(applicationCount()).isZero();
-		assertThat(historyCount()).isZero();
 	}
 
 	@Test
@@ -477,23 +456,6 @@ class ApplicationApiTest {
 	}
 
 	@Test
-	void serviceRejectsOperatorBlankAndTooLong() {
-		assertServiceField(request("名", "題", "本文"), "   ", "X-Operator-Name");
-		assertServiceField(request("名", "題", "本文"), "\u3000\u3000", "X-Operator-Name");
-		assertServiceField(request("名", "題", "本文"), "a".repeat(101), "X-Operator-Name");
-		assertThat(applicationCount()).isZero();
-	}
-
-	@Test
-	void stripsSurroundingWhitespaceFromOperatorName() {
-		ApplicationDetail detail = withOperator("\u3000 yamada \u3000", () -> applicationService.create(
-				request("名", "題", "本文")));
-		assertThat(detail.getHistory()).singleElement()
-				.extracting(StatusHistory::getChangedBy)
-				.isEqualTo("yamada");
-	}
-
-	@Test
 	void serviceAcceptsOperatorAtMaxLength() {
 		String name = "a".repeat(100);
 		ApplicationDetail detail = withOperator(name, () -> applicationService.create(request("名", "題", "本文")));
@@ -561,11 +523,19 @@ class ApplicationApiTest {
 				.setControllerAdvice(apiExceptionHandler)
 				.setMessageConverters(new JacksonJsonHttpMessageConverter())
 				.build();
-		var mvcResult = mockMvc.perform(MockMvcRequestBuilders.post("/applications")
-						.header(OperatorContext.HEADER_NAME, "operator")
-						.contentType(MediaType.APPLICATION_JSON)
-						.content(validJson("申請者", "題名", "本文")))
-				.andReturn();
+		Jwt jwt = Jwt.withTokenValue("unused").header("alg", "none").claim("name", "operator").build();
+		SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(
+				jwt, List.of(new SimpleGrantedAuthority("ROLE_applicant"))));
+		MvcResult mvcResult;
+		try {
+			mvcResult = mockMvc.perform(MockMvcRequestBuilders.post("/applications")
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(validJson("申請者", "題名", "本文")))
+					.andReturn();
+		}
+		finally {
+			SecurityContextHolder.clearContext();
+		}
 		HttpResult result = new HttpResult(
 				mvcResult.getResponse().getStatus(),
 				String.valueOf(mvcResult.getResponse().getContentType()),
@@ -714,54 +684,20 @@ class ApplicationApiTest {
 		return count == null ? 0 : count;
 	}
 
-	private HttpResult curlPost(String operator, String json) throws Exception {
-		Path dir = Files.createTempDirectory("al-curl");
-		Path headers = dir.resolve("headers");
-		Path body = dir.resolve("body");
-		ProcessBuilder builder = new ProcessBuilder(
-				"curl",
-				"-sS",
-				"-D",
-				headers.toString(),
-				"-o",
-				body.toString(),
-				"-w",
-				"%{http_code}",
-				"-H",
-				"Content-Type: application/json",
-				"-H",
-				"X-Operator-Name: " + operator,
-				"--data-binary",
-				"@-",
-				"http://127.0.0.1:" + port + "/applications");
-		builder.environment().put("LC_ALL", "C.UTF-8");
-		Process process = builder.start();
-		process.getOutputStream().write(json.getBytes(StandardCharsets.UTF_8));
-		process.getOutputStream().close();
-		String code = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-		assertThat(process.waitFor()).isZero();
-		String contentType = Files.readAllLines(headers).stream()
-				.filter(line -> line.toLowerCase().startsWith("content-type:"))
-				.map(line -> line.substring(line.indexOf(':') + 1).trim())
-				.findFirst()
-				.orElse("");
-		return new HttpResult(Integer.parseInt(code), contentType, Files.readString(body));
-	}
-
 	private HttpResult post(String json, String operator) throws Exception {
-		HttpRequest.Builder builder = HttpRequest.newBuilder(uri("/applications"))
+		HttpRequest request = HttpRequest.newBuilder(uri("/applications"))
 				.timeout(Duration.ofSeconds(20))
 				.header("Content-Type", "application/json")
-				.POST(HttpRequest.BodyPublishers.ofString(json));
-		if (operator != null) {
-			builder.header(OperatorContext.HEADER_NAME, operator);
-		}
-		return exchange(builder.build());
+				.header("Authorization", TestJwt.bearerForAll(operator))
+				.POST(HttpRequest.BodyPublishers.ofString(json))
+				.build();
+		return exchange(request);
 	}
 
 	private HttpResult get(String path) throws Exception {
 		HttpRequest request = HttpRequest.newBuilder(uri(path))
 				.timeout(Duration.ofSeconds(20))
+				.header("Authorization", TestJwt.bearerForAll("viewer"))
 				.GET()
 				.build();
 		return exchange(request);

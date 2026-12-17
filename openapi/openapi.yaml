@@ -1,10 +1,42 @@
 openapi: 3.0.3
 info:
   title: Application Ledger API
-  description: Learning project — application intake ledger (contract only; implementation follows in later tasks).
-  version: 0.1.0
+  description: |
+    Learning project — application intake ledger.
+
+    ## Authentication
+
+    Every operation requires a JWT access token in `Authorization: Bearer <token>`.
+    The token must have the expected issuer, include `application-ledger-api` in `aud`
+    (a string or an array), and carry a `name` claim (1–100 characters after trimming).
+    The operator recorded in the history is the `name` claim. Roles come from the
+    top-level `roles` claim (an array of strings).
+
+    ## Authorization
+
+    | Operation | Allowed roles |
+    |---|---|
+    | List, detail (GET) | `applicant` or `approver` |
+    | Register (POST /applications) | `applicant` |
+    | Status change to `RECEIVED` (resubmit after a return) | `applicant` |
+    | Status change to `IN_REVIEW`, `APPROVED` or `RETURNED` | `approver` |
+
+    The role for a status change is decided only by the destination status in the request,
+    not by whether the application exists or by its current status.
+
+    ## Order of checks
+
+    1. 401 — missing, malformed, expired or tampered token; wrong `iss` or `aud`; invalid `name`.
+    2. 400 — request shape (body format, unknown status value, malformed parameters).
+    3. 403 — role missing for the operation.
+    4. 404 — application not found.
+    5. 400 — business input rules (for example a required return reason).
+    6. 409 — disallowed transition or version conflict.
+  version: 0.2.0
 servers:
   - url: /
+security:
+  - bearerAuth: []
 paths:
   /applications:
     get:
@@ -26,11 +58,15 @@ paths:
                 $ref: '#/components/schemas/ApplicationPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      security:
+        - bearerAuth: []
     post:
       operationId: createApplication
       summary: Register a new application
-      parameters:
-        - $ref: '#/components/parameters/OperatorNameHeader'
       requestBody:
         required: true
         content:
@@ -46,6 +82,12 @@ paths:
                 $ref: '#/components/schemas/ApplicationDetail'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      security:
+        - bearerAuth: []
   /applications/{id}:
     get:
       operationId: getApplication
@@ -59,15 +101,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApplicationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+      security:
+        - bearerAuth: []
   /applications/{id}/status-changes:
     post:
       operationId: changeApplicationStatus
       summary: Change application status
       parameters:
         - $ref: '#/components/parameters/ApplicationIdPath'
-        - $ref: '#/components/parameters/OperatorNameHeader'
       requestBody:
         required: true
         content:
@@ -83,11 +130,22 @@ paths:
                 $ref: '#/components/schemas/ApplicationDetail'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+      security:
+        - bearerAuth: []
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     ApplicationIdPath:
       name: id
@@ -126,17 +184,6 @@ components:
         minimum: 1
         maximum: 100
         default: 20
-    OperatorNameHeader:
-      name: X-Operator-Name
-      in: header
-      required: true
-      description: >
-        Operator name (1–100 characters after trimming; must not be blank).
-        Missing header yields 400.
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 100
   schemas:
     ApplicationStatus:
       type: string
@@ -299,7 +346,7 @@ components:
           $ref: '#/components/schemas/ApplicationStatus'
         changedBy:
           type: string
-          description: Operator name from X-Operator-Name
+          description: Operator name taken from the `name` claim of the token
         reason:
           type: string
           minLength: 1
@@ -343,7 +390,26 @@ components:
             $ref: '#/components/schemas/FieldError'
   responses:
     BadRequest:
-      description: Invalid input (validation, bad query params, missing header, etc.)
+      description: Invalid input (validation, bad query params, malformed body, unknown status value, etc.)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: >
+        Missing, invalid or expired token, wrong issuer or audience, or an invalid `name` claim.
+        Carries `WWW-Authenticate: Bearer`.
+      headers:
+        WWW-Authenticate:
+          description: Always `Bearer`.
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: The token is valid but its roles do not allow this operation
       content:
         application/problem+json:
           schema:

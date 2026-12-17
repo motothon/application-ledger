@@ -30,8 +30,6 @@ public class ApplicationService {
 
 	static final int BODY_MAX = 4000;
 
-	static final int OPERATOR_NAME_MAX = 100;
-
 	static final int DEFAULT_PAGE = 0;
 
 	static final int DEFAULT_PAGE_SIZE = 20;
@@ -58,8 +56,6 @@ public class ApplicationService {
 	@Transactional
 	public ApplicationDetail create(CreateApplicationRequest request) {
 		rejectInvalidBody(request);
-		// 不正な操作者では INSERT しない。名前そのものは履歴メソッドが ScopedValue から読む。
-		ensureOperatorValid();
 		OffsetDateTime now = OffsetDateTime.now(clock);
 		String applicationNo = ApplicationNumbers.format(applications.nextSequenceValue());
 		long id = applications.insert(
@@ -118,12 +114,12 @@ public class ApplicationService {
 	 * <ol>
 	 * <li>申請が無ければ見つからない（404）。JSON の形・toStatus の4値・version の有無・reason の長さは、
 	 * ここへ来る前にフレームワークが入力エラー（400）にする。</li>
-	 * <li>操作した人が空白だけ、または差戻しの理由が無い・空白だけなら入力エラー（400）。
-	 * 許されない遷移と重なっても、こちらを先に返す。</li>
+	 * <li>差戻しの理由が無い・空白だけなら入力エラー（400）。許されない遷移と重なっても、こちらを先に返す。</li>
 	 * <li>今の状態からその toStatus へ進めなければ衝突（409）。version が違っていても遷移を先に見る。</li>
 	 * <li>読んだ version とリクエストの version が違えば衝突（409）。同じなら、その version の行だけを更新する。
 	 * 更新できなければ衝突（409）。履歴を1件足す。</li>
 	 * </ol>
+	 * 認証（401）と権限（403）は、ここへ来る前に Security と Controller が判定済み。
 	 * 更新と履歴追加は同じトランザクション。例外で戻るときはどちらも残らない。
 	 * 差戻し以外の reason は無視し、履歴の reason は null。changedBy は引数で受け取らない。
 	 */
@@ -132,7 +128,6 @@ public class ApplicationService {
 		ApplicationDetailRow current = applications.findById(id)
 				.orElseThrow(() -> new ApplicationNotFoundException(id));
 		List<InputError> errors = new ArrayList<>();
-		collectOperatorErrors(errors);
 		StatusChange change = parseChange(request, errors);
 		if (!errors.isEmpty() || change == null) {
 			if (errors.isEmpty()) {
@@ -170,7 +165,7 @@ public class ApplicationService {
 	}
 
 	/**
-	 * 登録時の履歴を1件追加する。changedBy は引数にせず、束縛された操作した人を読む。
+	 * 登録時の履歴を1件追加する。changedBy は引数にせず、束縛された操作した人（検証済み）を読む。
 	 * 束縛されていないと呼んだ時点で {@link com.motothon.applicationledger.operator.OperatorNotBoundException} になる。
 	 */
 	void writeInitialHistory(long applicationId, OffsetDateTime changedAt) {
@@ -184,39 +179,8 @@ public class ApplicationService {
 				changedAt);
 	}
 
-	private void ensureOperatorValid() {
-		currentOperatorName();
-	}
-
-	private void collectOperatorErrors(List<InputError> errors) {
-		readOperator(errors);
-	}
-
-	private String currentOperatorName() {
-		List<InputError> errors = new ArrayList<>();
-		String name = readOperator(errors);
-		if (!errors.isEmpty()) {
-			throw new InvalidInputException(errors);
-		}
-		return name;
-	}
-
-	/**
-	 * 束縛された操作した人を読む。空白だけ・長すぎは errors に足して null。
-	 * 束縛が無ければ {@link com.motothon.applicationledger.operator.OperatorNotBoundException}。
-	 */
-	private String readOperator(List<InputError> errors) {
-		String raw = OperatorContext.requireRaw();
-		if (isWhitespaceOnly(raw)) {
-			errors.add(new InputError(OperatorContext.HEADER_NAME, "空白のみは指定できません"));
-			return null;
-		}
-		String name = raw.strip();
-		if (name.length() > OPERATOR_NAME_MAX) {
-			errors.add(new InputError(OperatorContext.HEADER_NAME, "100文字以内で指定してください"));
-			return null;
-		}
-		return name;
+	private static String currentOperatorName() {
+		return OperatorContext.require();
 	}
 
 	private static StatusChange parseChange(StatusChangeRequest request, List<InputError> errors) {
