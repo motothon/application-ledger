@@ -454,23 +454,6 @@ class ApplicationApiTest {
 	}
 
 	@Test
-	void statusChangeDoesNotModifyApplication() throws Exception {
-		HttpResult created = post(validJson("申請者", "題名", "本文"), "operator");
-		long id = objectMapper.readTree(created.body()).get("id").asLong();
-		HttpRequest request = HttpRequest.newBuilder(uri("/applications/" + id + "/status-changes"))
-				.timeout(Duration.ofSeconds(20))
-				.header("Content-Type", "application/json")
-				.header("X-Operator-Name", "operator")
-				.POST(HttpRequest.BodyPublishers.ofString("{\"toStatus\":\"IN_REVIEW\",\"version\":0}"))
-				.build();
-		HttpResult result = exchange(request);
-		assertProblem(result, 501);
-		assertThat(jdbc.queryForObject("SELECT status FROM applications WHERE id = ?", String.class, id))
-				.isEqualTo("RECEIVED");
-		assertThat(historyCount()).isEqualTo(1);
-	}
-
-	@Test
 	void serviceRejectsTextOverMaxBlankAndEmpty() {
 		assertServiceField(request("a".repeat(101), "題", "本文"), "担当者", "applicantName");
 		assertServiceField(request("名", "t".repeat(201), "本文"), "担当者", "title");

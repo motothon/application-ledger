@@ -70,6 +70,25 @@ public class ApplicationRepository {
 		return rows.stream().findFirst();
 	}
 
+	/**
+	 * status と version と updated_at を更新する。
+	 * version が expectedVersion の行だけを書き、書けたとき true。
+	 * どの状態へ進めてよいかはここでは見ない。
+	 */
+	public boolean updateIfVersionMatches(long id, String status, long expectedVersion, OffsetDateTime updatedAt) {
+		int updated = jdbc.update(
+				"""
+				UPDATE applications
+				SET status = ?, version = version + 1, updated_at = ?
+				WHERE id = ? AND version = ?
+				""",
+				status,
+				updatedAt,
+				id,
+				expectedVersion);
+		return updated == 1;
+	}
+
 	public long count(String status) {
 		Long total = jdbc.queryForObject(
 				"""

@@ -49,8 +49,10 @@ public class ApplicationController implements DefaultApi {
 			Long id,
 			String xOperatorName,
 			StatusChangeRequest statusChangeRequest) {
-		// 生成された DefaultApi にメソッドがあるため実装クラスには必要。遷移・履歴追加はしない。
-		throw new StatusChangeNotImplementedException();
+		// xOperatorName は生成インターフェースの引数。Service へは渡さない。
+		// OperatorNameFilter がリクエストの間だけ ScopedValue に束縛し、履歴を書く処理が読む。
+		ApplicationDetail updated = applicationService.changeStatus(id, statusChangeRequest);
+		return ResponseEntity.ok(updated);
 	}
 
 }

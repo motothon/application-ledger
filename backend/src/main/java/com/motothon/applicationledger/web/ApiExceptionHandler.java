@@ -6,7 +6,6 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -25,13 +24,18 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
+
 import com.motothon.applicationledger.application.ApplicationNotFoundException;
 import com.motothon.applicationledger.application.InputError;
 import com.motothon.applicationledger.application.InvalidInputException;
+import com.motothon.applicationledger.application.StatusConflictException;
 import com.motothon.applicationledger.operator.OperatorContext;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+
+import tools.jackson.core.JacksonException;
 
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -54,9 +58,9 @@ public class ApiExceptionHandler {
 		return problem(HttpStatus.NOT_FOUND, "Not Found", "申請が見つかりません", request, null);
 	}
 
-	@ExceptionHandler(StatusChangeNotImplementedException.class)
-	ResponseEntity<ProblemDetail> statusChange(StatusChangeNotImplementedException ex, HttpServletRequest request) {
-		return problem(HttpStatus.NOT_IMPLEMENTED, "Not Implemented", "状態変更はまだ実装していません", request, null);
+	@ExceptionHandler(StatusConflictException.class)
+	ResponseEntity<ProblemDetail> conflict(StatusConflictException ex, HttpServletRequest request) {
+		return problem(HttpStatus.CONFLICT, "Conflict", ex.getMessage(), request, null);
 	}
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
@@ -171,7 +175,13 @@ public class ApiExceptionHandler {
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	ResponseEntity<ProblemDetail> unreadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
-		return badRequest(request, List.of(new InputError("body", "JSONとして読めません")));
+		String field = jsonField(ex);
+		String message = switch (field) {
+			case "toStatus" -> "状態は RECEIVED、IN_REVIEW、APPROVED、RETURNED のいずれかです";
+			case "body" -> "JSONとして読めません";
+			default -> "値が不正です";
+		};
+		return badRequest(request, List.of(new InputError(field, message)));
 	}
 
 	@ExceptionHandler(Exception.class)
@@ -231,6 +241,31 @@ public class ApiExceptionHandler {
 			}
 		}
 		errors.add(new InputError(field, message));
+	}
+
+	private static String jsonField(Throwable error) {
+		for (Throwable current = error; current != null; current = current.getCause()) {
+			if (current instanceof JacksonException jackson && jackson.getPath() != null) {
+				for (int i = jackson.getPath().size() - 1; i >= 0; i--) {
+					String name = jackson.getPath().get(i).getPropertyName();
+					if (name != null && !name.isBlank()) {
+						return name;
+					}
+				}
+			}
+			if (current instanceof JsonMappingException mapping && mapping.getPath() != null) {
+				for (int i = mapping.getPath().size() - 1; i >= 0; i--) {
+					String name = mapping.getPath().get(i).getFieldName();
+					if (name != null && !name.isBlank()) {
+						return name;
+					}
+				}
+			}
+			if (current.getCause() == current) {
+				break;
+			}
+		}
+		return "body";
 	}
 
 	private static String messageForQuery(String name) {
