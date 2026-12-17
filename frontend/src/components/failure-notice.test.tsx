@@ -17,6 +17,17 @@ describe("エラー表示", () => {
     expect(screen.queryByRole("button", { name: "もう一度読み込む" })).toBeNull();
   });
 
+  it("403 は「権限がありません」と出し、読み直しボタンは出さない", () => {
+    render(
+      <FailureNotice
+        failure={failureFromResponse(403, { detail: "この操作をする権限がありません" })}
+        onReload={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toContain("権限がありません");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("404 は見つからないと出し、読み直しボタンは出さない", () => {
     render(
       <FailureNotice failure={failureFromResponse(404, { detail: "申請が見つかりません" })} />,

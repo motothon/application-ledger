@@ -1,5 +1,3 @@
-import { asHeaderByteString } from "@/api/header-value";
-
 import { runOrLog } from "@/auth/log";
 import { ensureFreshSession } from "@/auth/refresh";
 import type { Session } from "@/auth/session";
@@ -91,8 +89,6 @@ async function forward(request: Request, deps: BffDeps, target: ProxyTarget, ses
 function upstreamHeaders(request: Request, session: Session): Headers {
   const headers = new Headers();
   headers.set("authorization", `Bearer ${session.accessToken}`);
-  // T11 で X-Operator-Name をやめる。それまで BFF がアクセストークンの name を入れる。
-  headers.set("x-operator-name", asHeaderByteString(session.name));
   const contentType = request.headers.get("content-type");
   if (contentType) {
     headers.set("content-type", contentType);

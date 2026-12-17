@@ -91,11 +91,13 @@ jobs:
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/application_ledger
           SPRING_DATASOURCE_USERNAME: application_ledger
           SPRING_DATASOURCE_PASSWORD: application_ledger
+          SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:5673/realms/application-ledger
         run: |
           java -jar target/application-ledger-0.0.1-SNAPSHOT.jar --server.port=5671 > backend.log 2>&1 &
+          # トークンなしの /applications は 401。401 が返れば起動している。
           for _ in $(seq 1 60); do
             code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5671/applications || true)"
-            if [[ "$code" == "200" ]]; then
+            if [[ "$code" == "401" ]]; then
               exit 0
             fi
             sleep 2

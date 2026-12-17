@@ -67,11 +67,7 @@ export function listApplications(query: {
 
 export function createApplication(body: CreateApplicationRequest): Promise<ApiResult<ApplicationDetail>> {
   return call(() =>
-    createApiClient().POST(
-      "/applications",
-      // 生成型は T11 まで X-Operator-Name を必須にしている。ブラウザは付けない。BFF がトークンの name を入れる。
-      { body } as Parameters<ReturnType<typeof createApiClient>["POST"]>[1],
-    ),
+    createApiClient().POST("/applications", { body }),
   );
 }
 
@@ -88,13 +84,9 @@ export function changeApplicationStatus(input: {
   body: StatusChangeRequest;
 }): Promise<ApiResult<ApplicationDetail>> {
   return call(() =>
-    createApiClient().POST(
-      "/applications/{id}/status-changes",
-      // 生成型は T11 まで X-Operator-Name を必須にしている。ブラウザは付けない。BFF がトークンの name を入れる。
-      {
-        params: { path: { id: input.id } },
-        body: input.body,
-      } as Parameters<ReturnType<typeof createApiClient>["POST"]>[1],
-    ),
+    createApiClient().POST("/applications/{id}/status-changes", {
+      params: { path: { id: input.id } },
+      body: input.body,
+    }),
   );
 }

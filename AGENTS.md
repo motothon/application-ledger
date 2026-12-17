@@ -13,6 +13,10 @@
 
 静的解析（Checkstyle 等）や PIT は入れない。画面は Keycloak にログインし、ブラウザは Next.js の BFF だけを呼ぶ。本番運用はまだ置かない。開発用 Keycloak はダミー値で、本番では使わない。
 
+## 認証・認可
+
+画面は Next.js の BFF が Keycloak でログインし、トークンをサーバー側に持って backend に `Authorization: Bearer` を付けて中継する。Backend は OAuth2 Resource Server（JWT の検証だけ）。issuer は環境変数 `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI`、`aud` は `application-ledger-api`。操作者名はトークンの `name`、ロールはトップレベルの `roles`（`applicant`、`approver`）。権限表と判定の順番は `openapi/openapi.yaml` が正。Backend のテストは Keycloak を使わず、テスト用の鍵で署名したトークンか spring-security-test の `jwt()` を使う（認証を外す設定は作らない）。
+
 ## ディレクトリ
 
 ```

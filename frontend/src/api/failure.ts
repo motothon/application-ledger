@@ -5,6 +5,8 @@ export type FieldError = components["schemas"]["FieldError"];
 
 export type Failure =
   | { kind: "invalid"; fields: FieldError[]; detail?: string }
+  | { kind: "unauthorized"; detail?: string }
+  | { kind: "forbidden"; detail?: string }
   | { kind: "not-found"; detail?: string }
   | { kind: "conflict"; detail?: string }
   | { kind: "other"; detail?: string };
@@ -28,6 +30,12 @@ export function failureFromResponse(status: number, problem: ProblemDetail | nul
   if (status === 400) {
     return { kind: "invalid", fields: problem?.errors ?? [], detail };
   }
+  if (status === 401) {
+    return { kind: "unauthorized" };
+  }
+  if (status === 403) {
+    return { kind: "forbidden" };
+  }
   if (status === 404) {
     return { kind: "not-found", detail };
   }
@@ -45,6 +53,10 @@ export function failureMessage(failure: Failure): string {
   switch (failure.kind) {
     case "invalid":
       return failure.detail ?? "入力内容を確認してください。";
+    case "unauthorized":
+      return "ログインが必要です。";
+    case "forbidden":
+      return "権限がありません。";
     case "not-found":
       return "申請が見つかりません。";
     case "conflict":

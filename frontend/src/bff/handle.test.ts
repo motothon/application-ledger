@@ -84,7 +84,7 @@ describe("BFF の中継", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("ブラウザの Cookie と Authorization は渡さず、セッションのトークンと name だけを付ける", async () => {
+  it("ブラウザの Cookie と Authorization は渡さず、セッションのトークンだけを付ける（X-Operator-Name は送らない）", async () => {
     const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
       new Response("{}", { status: 201, headers: { "content-type": "application/json" } }),
     );
@@ -98,6 +98,7 @@ describe("BFF の中継", () => {
           accept: "application/json",
           cookie: "ledger_session=browser-cookie",
           authorization: "Bearer stolen",
+          "x-operator-name": "forged",
         },
         "{\"title\":\"a\"}",
       ),
@@ -110,9 +111,8 @@ describe("BFF の中継", () => {
     expect(headers.get("authorization")).toBe("Bearer old-access-token");
     expect(headers.get("cookie")).toBeNull();
     expect(headers.get("authorization")).not.toContain("stolen");
-    const encoded = headers.get("x-operator-name") ?? "";
-    const bytes = Uint8Array.from([...encoded], (char) => char.charCodeAt(0));
-    expect(new TextDecoder().decode(bytes)).toBe("申請 一郎");
+    expect(headers.get("x-operator-name")).toBeNull();
+    expect([...headers.keys()].sort()).toEqual(["accept", "authorization", "content-type"]);
     expect(init.redirect).toBe("manual");
     expect(new TextDecoder().decode(init.body as Uint8Array)).toBe("{\"title\":\"a\"}");
     expect(new TextDecoder().decode(result.body)).not.toContain("old-access-token");
