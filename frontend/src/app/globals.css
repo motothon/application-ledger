@@ -40,3 +40,82 @@ a {
     color-scheme: dark;
   }
 }
+
+.ledger {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1rem 1.5rem 3rem;
+}
+
+.ledger h1 {
+  font-size: 1.5rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.ledger a {
+  text-decoration: underline;
+}
+
+.ledger label {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+.ledger input,
+.ledger textarea,
+.ledger select,
+.ledger button {
+  font: inherit;
+}
+
+.ledger input,
+.ledger textarea,
+.ledger select {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  margin-top: 0.25rem;
+}
+
+.ledger textarea {
+  min-height: 8rem;
+}
+
+.ledger button {
+  margin: 0.5rem 0.5rem 0.5rem 0;
+  padding: 0.35rem 0.75rem;
+}
+
+.ledger .error {
+  color: #b00020;
+  margin: 0.25rem 0;
+}
+
+.ledger table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.ledger th,
+.ledger td {
+  border-bottom: 1px solid #ccc;
+  text-align: left;
+  padding: 0.4rem;
+  vertical-align: top;
+}
+
+.ledger .pager {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.ledger dl {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: 0.35rem 1rem;
+}
+
+.ledger dt {
+  font-weight: 600;
+}

@@ -37,4 +37,82 @@ jobs:
       - run: npm ci
       - run: npm run check:api
       - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
+
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: application_ledger
+          POSTGRES_PASSWORD: application_ledger
+          POSTGRES_DB: application_ledger
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U application_ledger -d application_ledger"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Package backend
+        working-directory: backend
+        run: ./mvnw -B -DskipTests package
+      - name: Start backend
+        working-directory: backend
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/application_ledger
+          SPRING_DATASOURCE_USERNAME: application_ledger
+          SPRING_DATASOURCE_PASSWORD: application_ledger
+        run: |
+          java -jar target/application-ledger-0.0.1-SNAPSHOT.jar --server.port=5671 > backend.log 2>&1 &
+          for _ in $(seq 1 60); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5671/applications || true)"
+            if [[ "$code" == "200" ]]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat backend.log
+          exit 1
+      - name: Install frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Build and start frontend
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:5671
+        run: |
+          npm run build
+          npx next start -p 5672 > frontend.log 2>&1 &
+          for _ in $(seq 1 30); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5672/ || true)"
+            if [[ "$code" == "200" ]]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat frontend.log
+          exit 1
+      - name: Playwright
+        working-directory: frontend
+        env:
+          API_BASE_URL: http://127.0.0.1:5671
+          FRONTEND_BASE_URL: http://127.0.0.1:5672
+        run: npx playwright test

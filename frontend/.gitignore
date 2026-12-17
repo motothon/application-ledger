@@ -42,3 +42,8 @@ next-env.d.ts
 
 # openapi-typescript drift check (not committed)
 .openapi-check/
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/

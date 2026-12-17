@@ -153,7 +153,7 @@ result="$(db_query "${VERIFY_SKILL}/scripts/sql/connection.sql" connection)"
 
 ## 確かめられないこと
 
-- 画面操作（T7 で Playwright を入れるまで）
+- 見た目の作り込み（余白・配色・レスポンシブ）。画面の操作は `57-ui.sh` の Playwright で確かめる
 - 同時に届いた 2 リクエストの真の競合（古い version を順に送る検証のみ）
 - 本番相当運用（Compose / K8s / クラウド）、Windows 実機
 - 業務判断の妥当性（人が決める）
