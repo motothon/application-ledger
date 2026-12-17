@@ -119,3 +119,18 @@ a {
 .ledger dt {
   font-weight: 600;
 }
+
+.session-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 0.75rem 1.5rem 0;
+}
+
+.session-bar button {
+  font: inherit;
+  padding: 0.35rem 0.75rem;
+}

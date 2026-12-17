@@ -1,8 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OperatorProvider } from "@/components/operator";
-
 import { CreateForm } from "./create-form";
 
 const { push, createApplication } = vi.hoisted(() => ({
@@ -19,15 +17,10 @@ vi.mock("@/api/applications", () => ({
 }));
 
 function renderForm() {
-  render(
-    <OperatorProvider>
-      <CreateForm />
-    </OperatorProvider>,
-  );
+  render(<CreateForm />);
 }
 
 function fillValid() {
-  fireEvent.change(screen.getByLabelText("操作する人"), { target: { value: "検証担当" } });
   fireEvent.change(screen.getByLabelText("申請者"), { target: { value: "山田" } });
   fireEvent.change(screen.getByLabelText("件名"), { target: { value: "件名" } });
   fireEvent.change(screen.getByLabelText("本文"), { target: { value: "本文" } });
@@ -41,7 +34,6 @@ describe("登録フォーム", () => {
 
   it("空や空白だけは欄ごとに理由を出して送らない", () => {
     renderForm();
-    fireEvent.change(screen.getByLabelText("操作する人"), { target: { value: "検証担当" } });
     fireEvent.change(screen.getByLabelText("申請者"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("件名"), { target: { value: "   " } });
     fireEvent.change(screen.getByLabelText("本文"), { target: { value: "　" } });
@@ -50,24 +42,21 @@ describe("登録フォーム", () => {
     expect(document.getElementById("applicantName-error")?.textContent).toContain("入力");
     expect(document.getElementById("title-error")?.textContent).toContain("空白");
     expect(document.getElementById("body-error")?.textContent).toContain("空白");
+    expect(screen.queryByLabelText("操作する人")).toBeNull();
   });
 
   it("上限ちょうどは送り、詳細へ移る", async () => {
     createApplication.mockResolvedValue({ ok: true, data: { id: 7 } });
     renderForm();
-    fireEvent.change(screen.getByLabelText("操作する人"), { target: { value: "検証担当" } });
     fireEvent.change(screen.getByLabelText("申請者"), { target: { value: "あ".repeat(100) } });
     fireEvent.change(screen.getByLabelText("件名"), { target: { value: "あ".repeat(200) } });
     fireEvent.change(screen.getByLabelText("本文"), { target: { value: "あ".repeat(4000) } });
     fireEvent.click(screen.getByRole("button", { name: "登録" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/applications/7"));
     expect(createApplication).toHaveBeenCalledWith({
-      operatorName: "検証担当",
-      body: {
-        applicantName: "あ".repeat(100),
-        title: "あ".repeat(200),
-        body: "あ".repeat(4000),
-      },
+      applicantName: "あ".repeat(100),
+      title: "あ".repeat(200),
+      body: "あ".repeat(4000),
     });
   });
 

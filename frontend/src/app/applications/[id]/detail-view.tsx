@@ -11,7 +11,6 @@ import {
 } from "@/api/applications";
 import { fieldsByName, type Failure } from "@/api/failure";
 import { FailureNotice } from "@/components/failure-notice";
-import { useOperator } from "@/components/operator";
 import { StatusChangePanel } from "@/components/status-change-panel";
 import { StatusText } from "@/components/status-text";
 import { parseApplicationId } from "@/domain/application-id";
@@ -25,7 +24,6 @@ type Phase =
   | { kind: "ready"; application: ApplicationDetail; failure: Failure | null };
 
 export function DetailView({ id }: { id: string }) {
-  const { setError } = useOperator();
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [pending, setPending] = useState(false);
@@ -61,21 +59,14 @@ export function DetailView({ id }: { id: string }) {
     setReloadToken((value) => value + 1);
   }
 
-  async function submit(application: ApplicationDetail, body: StatusChangeRequest, operatorName: string) {
+  async function submit(application: ApplicationDetail, body: StatusChangeRequest) {
     setPending(true);
     const result = await changeApplicationStatus({
       id: application.id,
-      operatorName,
       body,
     });
     setPending(false);
     if (!result.ok) {
-      if (result.failure.kind === "invalid") {
-        const serverFields = fieldsByName(result.failure);
-        if (serverFields["X-Operator-Name"]) {
-          setError(serverFields["X-Operator-Name"]);
-        }
-      }
       setPhase({ kind: "ready", application, failure: result.failure });
       return;
     }
@@ -97,7 +88,7 @@ export function DetailView({ id }: { id: string }) {
           failure={phase.failure}
           pending={pending}
           onReload={reload}
-          onSubmit={(body, operatorName) => void submit(phase.application, body, operatorName)}
+          onSubmit={(body) => void submit(phase.application, body)}
         />
       ) : null}
     </main>
@@ -115,7 +106,7 @@ function DetailBody({
   failure: Failure | null;
   pending: boolean;
   onReload: () => void;
-  onSubmit: (body: StatusChangeRequest, operatorName: string) => void;
+  onSubmit: (body: StatusChangeRequest) => void;
 }) {
   const serverFields = failure ? fieldsByName(failure) : {};
   return (

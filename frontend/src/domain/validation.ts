@@ -32,21 +32,3 @@ export const createApplicationSchema = z.object({
 });
 
 export const returnReasonSchema = textField(500, "理由");
-
-/** 操作する人は前後の空白を除いて 1〜100 文字。空なら送らない。 */
-export const operatorNameSchema = z
-  .string()
-  .superRefine((value, ctx) => {
-    const trimmed = value.trim();
-    if (trimmed.length === 0) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "操作する人を入力してください" });
-      return;
-    }
-    if (trimmed.length > 100) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "操作する人は100文字以内で入力してください",
-      });
-    }
-  })
-  .transform((value) => value.trim());

@@ -69,6 +69,19 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Start Keycloak
+        run: |
+          docker compose up -d keycloak
+          cid="$(docker compose ps -q keycloak)"
+          for _ in $(seq 1 90); do
+            status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid")"
+            if [[ "$status" == "healthy" ]]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs keycloak
+          exit 1
       - name: Package backend
         working-directory: backend
         run: ./mvnw -B -DskipTests package
@@ -97,13 +110,18 @@ jobs:
       - name: Build and start frontend
         working-directory: frontend
         env:
-          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:5671
+          BACKEND_BASE_URL: http://127.0.0.1:5671
+          APP_BASE_URL: http://localhost:5672
+          AUTH_ISSUER: http://localhost:5673/realms/application-ledger
+          AUTH_CLIENT_ID: application-ledger-web
+          AUTH_CLIENT_SECRET: dev-only-dummy-secret
+          AUTH_SESSION_SECRET: dev-only-dummy-session-secret-key
         run: |
           npm run build
           npx next start -p 5672 > frontend.log 2>&1 &
           for _ in $(seq 1 30); do
-            code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5672/ || true)"
-            if [[ "$code" == "200" ]]; then
+            code="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5672/ || true)"
+            if [[ "$code" == "307" || "$code" == "302" || "$code" == "200" ]]; then
               exit 0
             fi
             sleep 1
@@ -113,8 +131,7 @@ jobs:
       - name: Playwright
         working-directory: frontend
         env:
-          API_BASE_URL: http://127.0.0.1:5671
-          FRONTEND_BASE_URL: http://127.0.0.1:5672
+          FRONTEND_BASE_URL: http://localhost:5672
         run: npx playwright test
 
   final-newline:

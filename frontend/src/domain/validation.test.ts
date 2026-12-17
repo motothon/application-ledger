@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createApplicationSchema, operatorNameSchema, returnReasonSchema } from "./validation";
+import { createApplicationSchema, returnReasonSchema } from "./validation";
 
 const base = { applicantName: "申請者", title: "件名", body: "本文" };
 
@@ -46,25 +46,5 @@ describe("差戻しの理由", () => {
     expect(returnReasonSchema.safeParse("あ".repeat(500)).success).toBe(true);
     expect(returnReasonSchema.safeParse("あ".repeat(501)).success).toBe(false);
     expect(returnReasonSchema.safeParse(`${"あ".repeat(500)} `).success).toBe(false);
-  });
-});
-
-describe("操作する人", () => {
-  it("前後の空白を除いて 1〜100 文字。空・空白だけ・全角空白・101文字は拒む", () => {
-    expect(operatorNameSchema.safeParse("").success).toBe(false);
-    expect(operatorNameSchema.safeParse(" ").success).toBe(false);
-    expect(operatorNameSchema.safeParse("　").success).toBe(false);
-    const one = operatorNameSchema.safeParse("  あ  ");
-    expect(one.success).toBe(true);
-    if (one.success) {
-      expect(one.data).toBe("あ");
-    }
-    const exact = operatorNameSchema.safeParse(` ${"あ".repeat(100)} `);
-    expect(exact.success).toBe(true);
-    if (exact.success) {
-      expect(exact.data).toBe("あ".repeat(100));
-    }
-    expect(operatorNameSchema.safeParse("あ".repeat(101)).success).toBe(false);
-    expect(operatorNameSchema.safeParse(` ${"あ".repeat(101)} `).success).toBe(false);
   });
 });

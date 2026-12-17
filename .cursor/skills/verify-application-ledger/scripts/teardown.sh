@@ -50,5 +50,6 @@ if [[ -n "$cname" && "$cname" != "null" ]]; then
     docker rm -f "$cname" >>"${VERIFY_OUT}/db.log" 2>&1 || true
   fi
 fi
+teardown_verify_keycloak
 record "teardown complete"
 exit 0

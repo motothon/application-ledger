@@ -65,7 +65,11 @@ result="$(db_query "${VERIFY_SKILL}/scripts/sql/connection.sql" connection)"
 
 ### Frontend の確かめ方（T2）
 
-`npm ci` → `typecheck` → `build` のあと `frontend-up.sh` で本番サーバー起動。`GET /` の HTML から `<h1>` を抽出し、`policy.json` の `heading` と **完全一致**（現状: `申請受付台帳`）。
+`npm ci` → `typecheck` → `build` のあと `frontend-up.sh` で本番サーバー起動。未ログインの `GET /` は **307** で `/login` へ行く（F02）。ログイン後の一覧の `<h1>` は ui スイート（UI02）で `policy.json` の `heading` と **完全一致**する（現状: `申請受付台帳`）。
+
+### Keycloak（ログイン・ui スイート）
+
+画面ログインの開発用 Keycloak はリポジトリ直下の `compose.yaml`、ホスト **5673**。検証スキルは compose プロジェクト名 `application-ledger-verify`（`-p`）で起動する。`http://127.0.0.1:5673/.../openid-configuration` が既に **200** なら、起動も停止もしない。スキルが自分で起動したときだけ `state.json` に印を残し、`teardown.sh` / `cleanup.sh` でそのプロジェクトを `down` する。
 
 ## Doctor
 

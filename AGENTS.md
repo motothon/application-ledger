@@ -11,7 +11,7 @@
 | テスト（Backend） | JUnit 5, Testcontainers（PostgreSQL 実機） |
 | 開発用認証 | Keycloak 26.8.3（`compose.yaml`。ダミー値。本番で使わない） |
 
-静的解析（Checkstyle 等）や PIT は入れない。画面のログインと本番運用はまだ置かない。開発用 Keycloak はダミー値で、本番では使わない。
+静的解析（Checkstyle 等）や PIT は入れない。画面は Keycloak にログインし、ブラウザは Next.js の BFF だけを呼ぶ。本番運用はまだ置かない。開発用 Keycloak はダミー値で、本番では使わない。
 
 ## ディレクトリ
 
