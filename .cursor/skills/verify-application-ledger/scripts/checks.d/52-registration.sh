@@ -51,15 +51,11 @@ PY
 
 post_application() {
   local slug="$1"
-  local operator="$2"
+  local operator="$2" # Keycloak のテストユーザー（applicant1、approver1、norole1）。空ならトークンなし
   local json="$3"
-  local headers="${VERIFY_OUT}/${slug}.req.headers"
+  local headers
   local body="${VERIFY_OUT}/${slug}.req.json"
-  if [[ -n "$operator" ]]; then
-    printf 'Content-Type: application/json\nX-Operator-Name: %s\n' "$operator" >"$headers"
-  else
-    printf 'Content-Type: application/json\n' >"$headers"
-  fi
+  headers="$(auth_request_headers "$slug" "$operator")" || return 1
   printf '%s' "$json" >"$body"
   http POST "http://127.0.0.1:${VERIFY_BACKEND_PORT}/applications" "$headers" "$body" "${VERIFY_OUT}/http" "$slug"
 }
@@ -71,7 +67,7 @@ check_reg_01() {
     record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/reset-${id}.err"
     return 1
   fi
-  code="$(post_application reg01 "検証担当" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
+  code="$(post_application reg01 "applicant1" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
   body="${VERIFY_OUT}/http/reg01.body"
   headers="${VERIFY_OUT}/http/reg01.headers"
   if [[ "$code" != "201" ]]; then
@@ -97,7 +93,7 @@ assert len(data["history"]) == 1
 h = data["history"][0]
 assert h["fromStatus"] is None
 assert h["toStatus"] == "RECEIVED"
-assert h["changedBy"] == "検証担当"
+assert h["changedBy"] == "申請 一郎"
 assert h["reason"] is None
 assert h["changedAt"] == data["createdAt"]
 '; then
@@ -118,7 +114,7 @@ SQL
     record_check "$id" fail "db row" "query failed" "${VERIFY_OUT}/sql/reg01-db.err"
     return 1
   fi
-  if ! grep -q 'A-000001|RECEIVED|<null>|RECEIVED|検証担当|1|1' "$out"; then
+  if ! grep -q 'A-000001|RECEIVED|<null>|RECEIVED|申請 一郎|1|1' "$out"; then
     record_check "$id" fail "one application and one history" "row mismatch" "$out"
     return 1
   fi
@@ -134,7 +130,7 @@ check_reg_02() {
     return 1
   fi
   before="$(table_count applications reg02-before)" || before="?"
-  code="$(post_application reg02-blank "operator" '{"applicantName":"申請者","title":"   ","body":"本文"}')"
+  code="$(post_application reg02-blank "applicant1" '{"applicantName":"申請者","title":"   ","body":"本文"}')"
   body="${VERIFY_OUT}/http/reg02-blank.body"
   headers="${VERIFY_OUT}/http/reg02-blank.headers"
   if [[ "$code" != "400" ]]; then
@@ -153,7 +149,7 @@ assert all(e.get("message") for e in data["errors"])
     record_check "$id" fail "errors include title" "json mismatch" "$body"
     return 1
   fi
-  code="$(post_application reg02-long "operator" "$(python3 - <<'PY'
+  code="$(post_application reg02-long "applicant1" "$(python3 - <<'PY'
 print('{"applicantName":"%s","title":"題","body":"本文"}' % ("a" * 101))
 PY
 )")"
@@ -181,54 +177,41 @@ assert "applicantName" in fields
 
 check_reg_03() {
   local id="$1"
-  local code body headers after
+  local code body after
   if ! reset_application_tables "$id"; then
     record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/reset-${id}.err"
     return 1
   fi
-  code="$(post_application reg03-missing "" '{"applicantName":"申請者","title":"題","body":"本文"}')"
-  body="${VERIFY_OUT}/http/reg03-missing.body"
-  headers="${VERIFY_OUT}/http/reg03-missing.headers"
-  if [[ "$code" != "400" ]]; then
-    record_check "$id" fail "400 missing operator" "$code" "$body"
+  code="$(post_application reg03-none "" '{"applicantName":"申請者","title":"題","body":"本文"}')"
+  body="${VERIFY_OUT}/http/reg03-none.body"
+  if [[ "$code" != "401" ]]; then
+    record_check "$id" fail "401 without token" "$code" "$body"
     return 1
   fi
-  if ! content_type_has "$headers" "application/problem+json"; then
-    record_check "$id" fail "application/problem+json" "content-type mismatch" "$headers"
+  code="$(post_application reg03-approver "approver1" '{"applicantName":"申請者","title":"題","body":"本文"}')"
+  body="${VERIFY_OUT}/http/reg03-approver.body"
+  if [[ "$code" != "403" ]]; then
+    record_check "$id" fail "403 approver1 cannot register" "$code" "$body"
     return 1
   fi
-  if ! json_assert "$body" '
-fields = [e["field"] for e in data["errors"]]
-assert "X-Operator-Name" in fields
-'; then
-    record_check "$id" fail "errors include X-Operator-Name" "json mismatch" "$body"
+  code="$(post_application reg03-norole "norole1" '{"applicantName":"申請者","title":"題","body":"本文"}')"
+  body="${VERIFY_OUT}/http/reg03-norole.body"
+  if [[ "$code" != "403" ]]; then
+    record_check "$id" fail "403 norole1 cannot register" "$code" "$body"
     return 1
   fi
-  code="$(post_application reg03-blank "   " '{"applicantName":"申請者","title":"題","body":"本文"}')"
-  body="${VERIFY_OUT}/http/reg03-blank.body"
-  if [[ "$code" != "400" ]]; then
-    record_check "$id" fail "400 blank operator" "$code" "$body"
-    return 1
-  fi
-  code="$(post_application reg03-long "$(python3 -c 'print("o"*101)')" '{"applicantName":"申請者","title":"題","body":"本文"}')"
-  body="${VERIFY_OUT}/http/reg03-long.body"
-  if [[ "$code" != "400" ]]; then
-    record_check "$id" fail "400 operator 101" "$code" "$body"
-    return 1
-  fi
-  if ! json_assert "$body" '
-fields = [e["field"] for e in data["errors"]]
-assert "X-Operator-Name" in fields
-'; then
-    record_check "$id" fail "errors include X-Operator-Name for 101" "json mismatch" "$body"
+  code="$(post_application reg03-bad-approver "approver1" '{"applicantName":"申請者","title":"   ","body":"本文"}')"
+  body="${VERIFY_OUT}/http/reg03-bad-approver.body"
+  if [[ "$code" != "403" ]]; then
+    record_check "$id" fail "403 before the business 400 rules" "$code" "$body"
     return 1
   fi
   after="$(table_count applications reg03-after)" || after="?"
   if [[ "$after" != "0" ]]; then
-    record_check "$id" fail "no row on operator 400" "count=${after}" "${VERIFY_OUT}/sql/count-reg03-after.out"
+    record_check "$id" fail "no row on 401 and 403" "count=${after}" "${VERIFY_OUT}/sql/count-reg03-after.out"
     return 1
   fi
-  record_check "$id" pass "missing, blank, and 101-char operator are 400" "ok" "$body"
+  record_check "$id" pass "no token is 401; approver1 and norole1 are 403; nothing is stored" "ok" "$body"
   return 0
 }
 
@@ -239,7 +222,7 @@ check_reg_04() {
     record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/reset-${id}.err"
     return 1
   fi
-  code="$(post_application reg04-max "$(python3 -c 'print("o"*100)')" "$(python3 - <<'PY'
+  code="$(post_application reg04-max "applicant1" "$(python3 - <<'PY'
 import json
 print(json.dumps({
   "applicantName": "a" * 100,
@@ -257,17 +240,17 @@ PY
 assert len(data["applicantName"]) == 100
 assert len(data["title"]) == 200
 assert len(data["body"]) == 4000
-assert len(data["history"][0]["changedBy"]) == 100
+assert data["history"][0]["changedBy"] == "申請 一郎"
 assert data["status"] == "RECEIVED"
 '; then
     record_check "$id" fail "stored exact max lengths" "json mismatch" "$body"
     return 1
   fi
-  record_check "$id" pass "applicantName 100, title 200, body 4000, operator 100 are 201" "ok" "$body"
+  record_check "$id" pass "applicantName 100, title 200, body 4000 are 201; operator is the token name" "ok" "$body"
   return 0
 }
 
 register REG01 registration backend check_reg_01 "POST /applications returns 201 RECEIVED with number and history"
 register REG02 registration backend check_reg_02 "blank title and over-long name are 400 and do not insert"
-register REG03 registration backend check_reg_03 "missing, blank, and 101-char X-Operator-Name are 400"
-register REG04 registration backend check_reg_04 "exact max lengths of name, title, body, and operator are 201"
+register REG03 registration backend check_reg_03 "registration without token is 401; approver1 and norole1 are 403"
+register REG04 registration backend check_reg_04 "exact max lengths of name, title, and body are 201"

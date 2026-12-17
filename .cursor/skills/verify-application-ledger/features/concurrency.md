@@ -20,9 +20,10 @@
 チェックは `scripts/checks.d/56-concurrency.sh`（CNC01）。
 
 ```bash
+TOKEN="$(python3 .cursor/skills/verify-application-ledger/scripts/lib/keycloak-token.py approver1)" # 開発用 Keycloak のダミー値。本番で使わない
 curl -sS -D - \
   -H 'Content-Type: application/json' \
-  -H 'X-Operator-Name: reviewer' \
+  -H "Authorization: Bearer ${TOKEN}" \
   -d '{"toStatus":"APPROVED","version":0}' \
   "http://127.0.0.1:${PORT}/applications/1/status-changes"
 ```

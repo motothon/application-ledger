@@ -39,9 +39,11 @@ check_dtl_01() {
     record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/reset-${id}.err"
     return 1
   fi
-  local req_headers="${VERIFY_OUT}/dtl01.req.headers"
-  local req_body="${VERIFY_OUT}/dtl01.req.json"
-  printf 'Content-Type: application/json\nX-Operator-Name: registrar\n' >"$req_headers"
+  local req_headers req_body="${VERIFY_OUT}/dtl01.req.json"
+  req_headers="$(auth_request_headers dtl01-create applicant1)" || {
+    record_check "$id" fail "token for applicant1" "login failed" "${VERIFY_OUT}/verify.log"
+    return 1
+  }
   printf '%s' '{"applicantName":"申請者","title":"題名","body":"詳細の本文"}' >"$req_body"
   code="$(http POST "http://127.0.0.1:${VERIFY_BACKEND_PORT}/applications" "$req_headers" "$req_body" "${VERIFY_OUT}/http" dtl01-create)"
   body="${VERIFY_OUT}/http/dtl01-create.body"
@@ -69,7 +71,7 @@ SQL
     record_check "$id" fail "seed history" "failed" "${VERIFY_OUT}/sql/dtl01-history.err"
     return 1
   fi
-  code="$(http GET "http://127.0.0.1:${VERIFY_BACKEND_PORT}/applications/${app_id}" "" "" "${VERIFY_OUT}/http" dtl01)"
+  code="$(auth_get dtl01 "/applications/${app_id}" applicant1)"
   body="${VERIFY_OUT}/http/dtl01.body"
   headers="${VERIFY_OUT}/http/dtl01.headers"
   if [[ "$code" != "200" ]]; then
@@ -89,7 +91,7 @@ assert len(data["history"]) == 3
 assert data["history"][0]["toStatus"] == "APPROVED"
 assert data["history"][1]["fromStatus"] is None
 assert data["history"][1]["toStatus"] == "RECEIVED"
-assert data["history"][1]["changedBy"] == "registrar"
+assert data["history"][1]["changedBy"] == "申請 一郎"
 assert data["history"][1]["reason"] is None
 assert data["history"][2]["toStatus"] == "IN_REVIEW"
 assert data["history"][1]["id"] < data["history"][2]["id"]
@@ -106,7 +108,7 @@ assert parse(data["history"][1]["changedAt"]) == parse(data["history"][2]["chang
 check_dtl_02() {
   local id="$1"
   local code body headers
-  code="$(http GET "http://127.0.0.1:${VERIFY_BACKEND_PORT}/applications/999999" "" "" "${VERIFY_OUT}/http" dtl02)"
+  code="$(auth_get dtl02 "/applications/999999" applicant1)"
   body="${VERIFY_OUT}/http/dtl02.body"
   headers="${VERIFY_OUT}/http/dtl02.headers"
   if [[ "$code" != "404" ]]; then

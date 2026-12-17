@@ -54,7 +54,7 @@ SQL
 get_applications() {
   local slug="$1"
   local query="$2"
-  http GET "http://127.0.0.1:${VERIFY_BACKEND_PORT}/applications${query}" "" "" "${VERIFY_OUT}/http" "$slug"
+  auth_get "$slug" "/applications${query}" "applicant1"
 }
 
 check_lst_01() {
