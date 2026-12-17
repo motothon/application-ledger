@@ -337,7 +337,7 @@ ensure_verify_keycloak() {
 teardown_verify_keycloak() {
   local started
   started="$(state_read keycloakStartedByVerify 2>/dev/null || echo false)"
-  if [[ "$started" != "true" ]]; then
+  if [[ "${started,,}" != "true" ]]; then
     return 0
   fi
   local project

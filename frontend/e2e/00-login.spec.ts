@@ -23,14 +23,30 @@ test("未ログインは Keycloak へ行き、戻ったあとログアウトで�
   expect(visibleCookie).not.toContain("ledger_session");
   expect(await page.evaluate(() => localStorage.getItem("application-ledger.operatorName"))).toBeNull();
 
+  const appOrigin = new URL(page.url()).origin;
+  const navigations: string[] = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      navigations.push(request.url());
+    }
+  });
   const logoutResponsePromise = page.waitForResponse(
     (response) => response.request().method() === "POST" && response.url().includes("/logout"),
   );
   await page.getByRole("button", { name: "ログアウト" }).click();
   const logoutResponse = await logoutResponsePromise;
   expect(logoutResponse.status()).toBe(303);
-  await page.locator("#kc-logout").click();
-  await expect(page).toHaveURL(/\/realms\/application-ledger/);
+
   await expect(page.locator("#username")).toBeVisible();
+  await expect(page).toHaveURL(/\/realms\/application-ledger\/protocol\/openid-connect\/auth/);
+  const appUrls = navigations.filter((url) => url.startsWith(appOrigin));
+  expect(
+    appUrls.some((url) => {
+      const { pathname } = new URL(url);
+      return pathname === "/" || pathname === "/login";
+    }),
+  ).toBe(true);
+  const cookies = await page.context().cookies();
+  expect(cookies.some((cookie) => cookie.name === "ledger_session")).toBe(false);
   await expect(page.getByRole("heading", { name: "申請受付台帳" })).toHaveCount(0);
 });

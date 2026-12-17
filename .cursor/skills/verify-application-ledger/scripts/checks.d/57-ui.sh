@@ -26,22 +26,17 @@ _ui_ensure_frontend() {
 _ui_playwright_global_setup() {
   local log="$1"
   local frontend="${VERIFY_ROOT}/frontend"
-  (
+  rm -f "${frontend}/e2e/.auth/applicant1.json"
+  if ! (
     cd "$frontend" &&
       export FRONTEND_BASE_URL="http://localhost:${VERIFY_FRONTEND_PORT}" &&
-      export E2E_RESET_DB="${E2E_RESET_DB:-}" &&
-      export PGHOST=127.0.0.1 &&
-      export PGPORT="${VERIFY_DB_PORT}" &&
-      export PGUSER="${VERIFY_DB_USER}" &&
-      export PGPASSWORD="${VERIFY_DB_PASSWORD}" &&
-      export PGDATABASE="${VERIFY_DB_NAME}" &&
+      unset E2E_RESET_DB &&
       npx playwright install chromium >>"$log" 2>&1 &&
-      npx playwright test e2e/01-register.spec.ts --project=applicant --grep '^$' >>"$log" 2>&1 || true
-  )
-  if [[ ! -f "${frontend}/e2e/.auth/applicant1.json" ]]; then
+      npx playwright test e2e/05-not-found.spec.ts --project=applicant >>"$log" 2>&1
+  ); then
     return 1
   fi
-  return 0
+  [[ -f "${frontend}/e2e/.auth/applicant1.json" ]]
 }
 
 _ui_logged_in_h1() {
