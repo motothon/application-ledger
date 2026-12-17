@@ -26,7 +26,10 @@ export function unseal(token: string | undefined, secret: string): unknown {
     const iv = Buffer.from(parts[1], "base64url");
     const ciphertext = Buffer.from(parts[2], "base64url");
     const tag = Buffer.from(parts[3], "base64url");
-    const decipher = createDecipheriv("aes-256-gcm", key(secret), iv);
+    if (tag.length !== 16) {
+      return null;
+    }
+    const decipher = createDecipheriv("aes-256-gcm", key(secret), iv, { authTagLength: 16 });
     decipher.setAuthTag(tag);
     const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     return JSON.parse(inflateSync(plaintext).toString("utf8")) as unknown;

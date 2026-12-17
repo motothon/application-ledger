@@ -23,9 +23,14 @@ test("未ログインは Keycloak へ行き、戻ったあとログアウトで�
   expect(visibleCookie).not.toContain("ledger_session");
   expect(await page.evaluate(() => localStorage.getItem("application-ledger.operatorName"))).toBeNull();
 
+  const logoutResponsePromise = page.waitForResponse(
+    (response) => response.request().method() === "POST" && response.url().includes("/logout"),
+  );
   await page.getByRole("button", { name: "ログアウト" }).click();
+  const logoutResponse = await logoutResponsePromise;
+  expect(logoutResponse.status()).toBe(303);
   await page.locator("#kc-logout").click();
-  await expect(page.getByRole("heading", { name: "You are logged out" })).toBeVisible();
-  await page.goto("/");
+  await expect(page).toHaveURL(/\/realms\/application-ledger/);
   await expect(page.locator("#username")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "申請受付台帳" })).toHaveCount(0);
 });

@@ -10,8 +10,9 @@
 
 - 検証スキルの `doctor.sh` が成功していること。
 - Node 22。Playwright の Chromium（チェックが `npx playwright install chromium` する。共有ライブラリが無い環境では別途必要）。
-- Docker（開発用 Keycloak。`compose.yaml`。ダミー値。本番で使わない）。
-- `run.sh` が PostgreSQL と Backend を起動していること。画面のサーバーは、frontend スイートで既に起動していればそれを使い、いなければこのチェックがビルドしてから起動する。チェックは Keycloak が healthy になるまで待ってから Playwright を始める。
+- Docker（開発用 Keycloak。リポジトリ直下の `compose.yaml`。ホスト **5673**。ダミー値。本番で使わない）。
+- `run.sh` が PostgreSQL と Backend を起動していること。画面のサーバーは、frontend スイートで既に起動していればそれを使い、いなければこのチェックがビルドしてから起動する。Keycloak の issuer（5673）が未応答のときだけスキルが `docker compose -p application-ledger-verify up -d keycloak` し、healthy になるまで待ってから Playwright を始める。手元で既に Keycloak が動いているときは触らない。
+- `teardown.sh` または `cleanup.sh` で、スキルが起動した Keycloak コンテナを片付ける（既存の Keycloak は止めない）。
 
 ## 手順
 
@@ -19,7 +20,7 @@
 .cursor/skills/verify-application-ledger/scripts/run.sh --suite ui
 ```
 
-チェックは `scripts/checks.d/57-ui.sh`（UI01）。全スイートでも同じ Playwright が走る。ポートは 5671〜5699 から選ばれる。画面の URL は `localhost`。
+チェックは `scripts/checks.d/57-ui.sh`（UI02 でログイン後の見出し、UI01 で Playwright）。全スイートでも同じ Playwright が走る。ポートは 5671〜5699 から選ばれる。画面の URL は `localhost`。Keycloak は **5673**。
 
 手元で画面だけ見るとき:
 

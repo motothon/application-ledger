@@ -73,7 +73,7 @@ kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
 [[ "$ec" -eq 2 ]] || fail "run.sh in-use port expected exit 2 got $ec"
 ok "run.sh rejects forbidden/in-use ports (exit 2)"
 
-# (a) wrong heading in policy → F02 fail
+# (a) wrong heading in policy → UI02 fail
 WORKDIR="/tmp/verify-al-selftest-$(date +%s)"
 copy_repo "$WORKDIR"
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -85,12 +85,12 @@ d["heading"] = "申請受付台帳X"
 json.dump(d, open(p, "w"), ensure_ascii=False, indent=2)
 PY
 set +e
-"${WORKDIR}/.cursor/skills/verify-application-ledger/scripts/run.sh" --suite frontend --out "${WORKDIR}/verification-artifacts/selftest-wrong-policy" >>"$LOG" 2>&1
+"${WORKDIR}/.cursor/skills/verify-application-ledger/scripts/run.sh" --suite ui --out "${WORKDIR}/verification-artifacts/selftest-wrong-policy" >>"$LOG" 2>&1
 ec=$?
 set -e
 [[ "$ec" -eq 1 ]] || fail "wrong policy heading: expected run exit 1 got $ec"
-grep $'F02\tfail' "${WORKDIR}/verification-artifacts/selftest-wrong-policy/checks.tsv" >/dev/null || fail "F02 should fail on wrong policy heading"
-ok "wrong policy heading fails F02"
+grep $'UI02\tfail' "${WORKDIR}/verification-artifacts/selftest-wrong-policy/checks.tsv" >/dev/null || fail "UI02 should fail on wrong policy heading"
+ok "wrong policy heading fails UI02"
 
 # (a) temp page wrong h1
 python3 - <<PY
@@ -102,12 +102,12 @@ json.dump(d, open(p, "w"), ensure_ascii=False, indent=2)
 PY
 sed -i 's/申請受付台帳/申請受付台帳X/' "${WORKDIR}/frontend/src/app/page.tsx"
 set +e
-"${WORKDIR}/.cursor/skills/verify-application-ledger/scripts/run.sh" --suite frontend --out "${WORKDIR}/verification-artifacts/selftest-wrong-page" >>"$LOG" 2>&1
+"${WORKDIR}/.cursor/skills/verify-application-ledger/scripts/run.sh" --suite ui --out "${WORKDIR}/verification-artifacts/selftest-wrong-page" >>"$LOG" 2>&1
 ec=$?
 set -e
 [[ "$ec" -eq 1 ]] || fail "wrong page h1: expected exit 1 got $ec"
-grep $'F02\tfail' "${WORKDIR}/verification-artifacts/selftest-wrong-page/checks.tsv" >/dev/null || fail "F02 fail on wrong page"
-ok "wrong page h1 fails F02"
+grep $'UI02\tfail' "${WORKDIR}/verification-artifacts/selftest-wrong-page/checks.tsv" >/dev/null || fail "UI02 fail on wrong page"
+ok "wrong page h1 fails UI02"
 
 # (c) dirty tree fails B02
 WORKDIR="/tmp/verify-al-selftest-dirty-$(date +%s)"

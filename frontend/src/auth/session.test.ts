@@ -10,6 +10,7 @@ import { sessionCookie, sessionCookieSecure } from "./cookie";
 import { runOrLog } from "./log";
 import { accessExpiresAt, accessTokenNeedsRefresh, ensureFreshSession } from "./refresh";
 import { safeReturnTo } from "./return-to";
+import { seal, unseal } from "./seal";
 import { sealSession, unsealSession, visibleAccount, type Session } from "./session";
 
 const SECRET = "dev-only-dummy-session-secret";
@@ -31,6 +32,13 @@ describe("セッション Cookie", () => {
     expect(unsealSession(sealed, SECRET)).toEqual(session());
     expect(unsealSession(`${sealed}x`, SECRET)).toBeNull();
     expect(unsealSession(sealed, `${SECRET}-other-padding`)).toBeNull();
+  });
+
+  it("16 バイト未満の認証タグは拒む", () => {
+    const token = seal({ sample: true }, SECRET);
+    const parts = token.split(".");
+    const shortTag = Buffer.from(parts[3]!, "base64url").subarray(0, 8).toString("base64url");
+    expect(unseal(`${parts[0]}.${parts[1]}.${parts[2]}.${shortTag}`, SECRET)).toBeNull();
   });
 
   it("画面に渡すのは名前だけ", () => {
@@ -129,6 +137,16 @@ describe("アクセストークンの aud と name", () => {
     jwk.alg = "RS256";
     jwk.kid = "test";
     key = createLocalJWKSet({ keys: [jwk] });
+  });
+
+  it("iss が違えば拒む", async () => {
+    const wrongIssuer = await new SignJWT({ name: "申請 一郎", aud: "application-ledger-api" })
+      .setProtectedHeader({ alg: "RS256", kid: "test" })
+      .setIssuer("http://wrong.example/realms/application-ledger")
+      .setSubject("applicant1")
+      .setExpirationTime("2h")
+      .sign(privateKey);
+    expect(await verifyAccessToken(wrongIssuer, { issuer, key })).toBeNull();
   });
 
   it("aud が文字列でも配列でも API を含めば name を返す", async () => {

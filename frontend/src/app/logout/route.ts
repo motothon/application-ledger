@@ -32,7 +32,7 @@ export async function POST(request: Request): Promise<Response> {
       destination = end;
     }
   }
-  const response = NextResponse.redirect(destination);
+  const response = NextResponse.redirect(destination, 303);
   clearSessionCookie(response, config);
   clearLoginCookie(response, config);
   return response;

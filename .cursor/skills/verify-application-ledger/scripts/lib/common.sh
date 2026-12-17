@@ -295,3 +295,54 @@ _suite_matches() {
   local check_suite="$1" run_suite="$2"
   [[ "$run_suite" == "all" || "$check_suite" == "$run_suite" || "$check_suite" == "all" ]]
 }
+
+VERIFY_KEYCLOAK_COMPOSE_PROJECT="${VERIFY_KEYCLOAK_COMPOSE_PROJECT:-application-ledger-verify}"
+
+verify_compose() {
+  docker compose -f "${VERIFY_ROOT}/compose.yaml" -p "${VERIFY_KEYCLOAK_COMPOSE_PROJECT}" "$@"
+}
+
+keycloak_issuer_ready() {
+  local code
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:5673/realms/application-ledger/.well-known/openid-configuration" 2>/dev/null || echo 000)"
+  [[ "$code" == "200" ]]
+}
+
+ensure_verify_keycloak() {
+  local log="$1"
+  if keycloak_issuer_ready; then
+    record "UI: keycloak reuse (issuer ready)"
+    return 0
+  fi
+  record "UI: keycloak up"
+  if ! verify_compose up -d keycloak >>"$log" 2>&1; then
+    return 1
+  fi
+  state_write keycloakStartedByVerify true
+  state_write keycloakComposeProject "\"${VERIFY_KEYCLOAK_COMPOSE_PROJECT}\""
+  local cid status
+  cid="$(verify_compose ps -q keycloak)"
+  status="missing"
+  for _ in $(seq 1 90); do
+    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || echo missing)"
+    if [[ "$status" == "healthy" ]]; then
+      return 0
+    fi
+    sleep 2
+  done
+  verify_compose logs keycloak >>"$log" 2>&1 || true
+  return 1
+}
+
+teardown_verify_keycloak() {
+  local started
+  started="$(state_read keycloakStartedByVerify 2>/dev/null || echo false)"
+  if [[ "$started" != "true" ]]; then
+    return 0
+  fi
+  local project
+  project="$(state_read keycloakComposeProject 2>/dev/null || echo "${VERIFY_KEYCLOAK_COMPOSE_PROJECT}")"
+  project="${project//\"/}"
+  record "stopping keycloak compose project ${project}"
+  docker compose -f "${VERIFY_ROOT}/compose.yaml" -p "$project" down >>"${VERIFY_OUT}/keycloak.log" 2>&1 || true
+}
