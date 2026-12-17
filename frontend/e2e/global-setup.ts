@@ -1,16 +1,23 @@
 import { execFileSync } from "node:child_process";
 
 /**
- * PGHOST などが渡されたときだけ台帳を空にする。
- * 0件の表示は、検証チェックと手元の再実行で同じ始まりにするため。
+ * 台帳を空にするのは E2E_RESET_DB=1 のときだけ。
+ * PGHOST などは psql の標準の環境変数なので、そろっていてもこれだけでは消さない。
+ * 検証スキルは先行チェックで行が入るため、57-ui.sh がこの変数を立ててから Playwright を起動する。
+ * CI のデータベースはジョブの開始時に空なので、この変数は立てない。
  */
 export default function globalSetup(): void {
+  if (process.env.E2E_RESET_DB !== "1") {
+    return;
+  }
   const host = process.env.PGHOST;
   const port = process.env.PGPORT;
   const user = process.env.PGUSER;
   const database = process.env.PGDATABASE;
   if (!host || !port || !user || !database) {
-    return;
+    throw new Error(
+      "E2E_RESET_DB=1 ですが、接続先（PGHOST, PGPORT, PGUSER, PGDATABASE）が足りません",
+    );
   }
   execFileSync(
     "psql",

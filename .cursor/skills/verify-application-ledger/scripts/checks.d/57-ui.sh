@@ -28,21 +28,14 @@ check_ui_01() {
     fi
   fi
 
-  local sql="${VERIFY_OUT}/ui-reset.sql"
-  cat >"$sql" <<'SQL'
-TRUNCATE status_histories, applications RESTART IDENTITY;
-ALTER SEQUENCE application_no_seq RESTART WITH 1;
-SQL
-  if ! db_query "$sql" "ui-reset" >/dev/null; then
-    record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/ui-reset.err"
-    return 1
-  fi
-
+  # 先行の API チェックで行が入っている。空にするのは Playwright の global-setup が一箇所。
+  # E2E_RESET_DB=1 を明示したときだけ。PG* はスキルが起動した DB を指す。
   record "UI: playwright"
   if ! (
     cd "$frontend" &&
       export API_BASE_URL="http://127.0.0.1:${VERIFY_BACKEND_PORT}" &&
       export FRONTEND_BASE_URL="http://127.0.0.1:${VERIFY_FRONTEND_PORT}" &&
+      export E2E_RESET_DB=1 &&
       export PGHOST=127.0.0.1 &&
       export PGPORT="${VERIFY_DB_PORT}" &&
       export PGUSER="${VERIFY_DB_USER}" &&

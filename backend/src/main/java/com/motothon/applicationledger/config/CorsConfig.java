@@ -54,7 +54,7 @@ public class CorsConfig {
 		configuration.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
 		configuration.setAllowedHeaders(List.of("Accept", "Content-Type", "X-Operator-Name"));
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-		source.registerCorsConfiguration("/**", configuration);
+		source.registerCorsConfiguration("/applications/**", configuration);
 		FilterRegistrationBean<CorsFilter> registration = new FilterRegistrationBean<>(new CorsFilter(source));
 		registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
 		return registration;
