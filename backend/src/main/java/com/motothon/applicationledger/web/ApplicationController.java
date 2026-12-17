@@ -2,6 +2,7 @@ package com.motothon.applicationledger.web;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.motothon.applicationledger.api.DefaultApi;
@@ -12,6 +13,11 @@ import com.motothon.applicationledger.api.model.CreateApplicationRequest;
 import com.motothon.applicationledger.api.model.StatusChangeRequest;
 import com.motothon.applicationledger.application.ApplicationService;
 
+/**
+ * 操作者名はトークンの name から JwtOperatorFilter が束縛する。権限は @PreAuthorize で判定する。
+ * メソッドの引数（本文・パス・クエリ）が解釈された後で呼ばれるので、形式の誤り（400）は権限（403）より先、
+ * 権限（403）は Service の申請の有無の確認（404）より先に返る。
+ */
 @RestController
 public class ApplicationController implements DefaultApi {
 
@@ -22,16 +28,14 @@ public class ApplicationController implements DefaultApi {
 	}
 
 	@Override
-	public ResponseEntity<ApplicationDetail> createApplication(
-			String xOperatorName,
-			CreateApplicationRequest createApplicationRequest) {
-		// xOperatorName は生成インターフェースの引数。Service へは渡さない。
-		// OperatorNameFilter がリクエストの間だけ ScopedValue に束縛し、履歴を書く処理が読む。
+	@PreAuthorize("@accessPolicy.canRegister(authentication)")
+	public ResponseEntity<ApplicationDetail> createApplication(CreateApplicationRequest createApplicationRequest) {
 		ApplicationDetail created = applicationService.create(createApplicationRequest);
 		return ResponseEntity.status(HttpStatus.CREATED).body(created);
 	}
 
 	@Override
+	@PreAuthorize("@accessPolicy.canRead(authentication)")
 	public ResponseEntity<ApplicationPage> listApplications(
 			ApplicationStatus status,
 			Integer page,
@@ -40,17 +44,16 @@ public class ApplicationController implements DefaultApi {
 	}
 
 	@Override
+	@PreAuthorize("@accessPolicy.canRead(authentication)")
 	public ResponseEntity<ApplicationDetail> getApplication(Long id) {
 		return ResponseEntity.ok(applicationService.get(id));
 	}
 
 	@Override
+	@PreAuthorize("@accessPolicy.canChangeStatus(authentication, #statusChangeRequest)")
 	public ResponseEntity<ApplicationDetail> changeApplicationStatus(
 			Long id,
-			String xOperatorName,
 			StatusChangeRequest statusChangeRequest) {
-		// xOperatorName は生成インターフェースの引数。Service へは渡さない。
-		// OperatorNameFilter がリクエストの間だけ ScopedValue に束縛し、履歴を書く処理が読む。
 		ApplicationDetail updated = applicationService.changeStatus(id, statusChangeRequest);
 		return ResponseEntity.ok(updated);
 	}

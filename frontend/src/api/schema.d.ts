@@ -139,7 +139,7 @@ export interface components {
             /** @description Null on initial registration */
             fromStatus?: components["schemas"]["ApplicationStatus"] | null;
             toStatus: components["schemas"]["ApplicationStatus"];
-            /** @description Operator name from X-Operator-Name */
+            /** @description Operator name taken from the `name` claim of the token */
             changedBy: string;
             /** @description Null when not provided */
             reason?: string | null;
@@ -167,8 +167,28 @@ export interface components {
         };
     };
     responses: {
-        /** @description Invalid input (validation, bad query params, missing header, etc.) */
+        /** @description Invalid input (validation, bad query params, malformed body, unknown status value, etc.) */
         BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Missing, invalid or expired token, wrong issuer or audience, or an invalid `name` claim. Carries `WWW-Authenticate: Bearer`. */
+        Unauthorized: {
+            headers: {
+                /** @description Always `Bearer`. */
+                "WWW-Authenticate"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description The token is valid but its roles do not allow this operation */
+        Forbidden: {
             headers: {
                 [name: string]: unknown;
             };
@@ -204,8 +224,6 @@ export interface components {
         PageQuery: number;
         /** @description Page size. Default 20. Allowed 1–100. Out of range yields 400. */
         SizeQuery: number;
-        /** @description Operator name (1–100 characters after trimming; must not be blank). Missing header yields 400. */
-        OperatorNameHeader: string;
     };
     requestBodies: never;
     headers: never;
@@ -239,15 +257,14 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createApplication: {
         parameters: {
             query?: never;
-            header: {
-                /** @description Operator name (1–100 characters after trimming; must not be blank). Missing header yields 400. */
-                "X-Operator-Name": components["parameters"]["OperatorNameHeader"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -267,6 +284,8 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getApplication: {
@@ -290,16 +309,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApplicationDetail"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
     changeApplicationStatus: {
         parameters: {
             query?: never;
-            header: {
-                /** @description Operator name (1–100 characters after trimming; must not be blank). Missing header yields 400. */
-                "X-Operator-Name": components["parameters"]["OperatorNameHeader"];
-            };
+            header?: never;
             path: {
                 /** @description Application identifier */
                 id: components["parameters"]["ApplicationIdPath"];
@@ -322,6 +340,8 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };

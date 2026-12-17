@@ -27,15 +27,11 @@ PY
 st_change() {
   local slug="$1"
   local app_id="$2"
-  local operator="$3"
+  local operator="$3" # Keycloak のテストユーザー（applicant1、approver1、norole1）。空ならトークンなし
   local json="$4"
-  local headers="${VERIFY_OUT}/${slug}.req.headers"
+  local headers
   local body="${VERIFY_OUT}/${slug}.req.json"
-  if [[ -n "$operator" ]]; then
-    printf 'Content-Type: application/json\nX-Operator-Name: %s\n' "$operator" >"$headers"
-  else
-    printf 'Content-Type: application/json\n' >"$headers"
-  fi
+  headers="$(auth_request_headers "$slug" "$operator")" || return 1
   printf '%s' "$json" >"$body"
   http POST "http://127.0.0.1:${VERIFY_BACKEND_PORT}/applications/${app_id}/status-changes" \
     "$headers" "$body" "${VERIFY_OUT}/http" "$slug"
@@ -52,7 +48,7 @@ check_stc_01() {
     record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/reset-${id}.err"
     return 1
   fi
-  code="$(post_application stc01-create "registrar" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
+  code="$(post_application stc01-create "applicant1" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
   body="${VERIFY_OUT}/http/stc01-create.body"
   if [[ "$code" != "201" ]]; then
     record_check "$id" fail "201 create" "$code" "$body"
@@ -60,7 +56,7 @@ check_stc_01() {
   fi
   app_id="$(st_app_id "$body")"
   sleep 1
-  code="$(st_change stc01 "$app_id" "reviewer" '{"toStatus":"IN_REVIEW","version":0,"reason":"無視"}')"
+  code="$(st_change stc01 "$app_id" "approver1" '{"toStatus":"IN_REVIEW","version":0,"reason":"無視"}')"
   body="${VERIFY_OUT}/http/stc01.body"
   headers="${VERIFY_OUT}/http/stc01.headers"
   if [[ "$code" != "200" ]]; then
@@ -82,7 +78,7 @@ assert len(data["history"]) == 2
 h = data["history"][1]
 assert h["fromStatus"] == "RECEIVED"
 assert h["toStatus"] == "IN_REVIEW"
-assert h["changedBy"] == "reviewer"
+assert h["changedBy"] == "承認 花子"
 assert h["reason"] is None
 assert h["changedAt"]
 '; then
@@ -108,7 +104,7 @@ check_stc_02() {
     record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/reset-${id}.err"
     return 1
   fi
-  code="$(post_application stc02-create "registrar" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
+  code="$(post_application stc02-create "applicant1" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
   body="${VERIFY_OUT}/http/stc02-create.body"
   if [[ "$code" != "201" ]]; then
     record_check "$id" fail "201 create" "$code" "$body"
@@ -119,7 +115,7 @@ check_stc_02() {
     record_check "$id" fail "snapshot" "query failed" "${VERIFY_OUT}/sql/st-snap-stc02-before.err"
     return 1
   }
-  code="$(st_change stc02-approve "$app_id" "reviewer" '{"toStatus":"APPROVED","version":0,"reason":"不足ではない"}')"
+  code="$(st_change stc02-approve "$app_id" "approver1" '{"toStatus":"APPROVED","version":0,"reason":"不足ではない"}')"
   body="${VERIFY_OUT}/http/stc02-approve.body"
   headers="${VERIFY_OUT}/http/stc02-approve.headers"
   if [[ "$code" != "409" ]]; then
@@ -138,12 +134,12 @@ assert "状態変更はできません" in data["detail"]
     record_check "$id" fail "ProblemDetail without errors" "json mismatch" "$body"
     return 1
   fi
-  code="$(st_change stc02-return "$app_id" "reviewer" '{"toStatus":"RETURNED","version":0,"reason":"受付から差戻しは不可"}')"
+  code="$(st_change stc02-return "$app_id" "approver1" '{"toStatus":"RETURNED","version":0,"reason":"受付から差戻しは不可"}')"
   if [[ "$code" != "409" ]]; then
     record_check "$id" fail "409 received to returned" "$code" "${VERIFY_OUT}/http/stc02-return.body"
     return 1
   fi
-  code="$(st_change stc02-same "$app_id" "reviewer" '{"toStatus":"RECEIVED","version":0}')"
+  code="$(st_change stc02-same "$app_id" "applicant1" '{"toStatus":"RECEIVED","version":0}')"
   if [[ "$code" != "409" ]]; then
     record_check "$id" fail "409 same status" "$code" "${VERIFY_OUT}/http/stc02-same.body"
     return 1
@@ -167,19 +163,19 @@ check_stc_03() {
     record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/reset-${id}.err"
     return 1
   fi
-  code="$(post_application stc03-create "registrar" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
+  code="$(post_application stc03-create "applicant1" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
   body="${VERIFY_OUT}/http/stc03-create.body"
   if [[ "$code" != "201" ]]; then
     record_check "$id" fail "201 create" "$code" "$body"
     return 1
   fi
   app_id="$(st_app_id "$body")"
-  code="$(st_change stc03-review "$app_id" "reviewer" '{"toStatus":"IN_REVIEW","version":0}')"
+  code="$(st_change stc03-review "$app_id" "approver1" '{"toStatus":"IN_REVIEW","version":0}')"
   if [[ "$code" != "200" ]]; then
     record_check "$id" fail "200 review" "$code" "${VERIFY_OUT}/http/stc03-review.body"
     return 1
   fi
-  code="$(st_change stc03-return "$app_id" "returner" '{"toStatus":"RETURNED","version":1,"reason":"差戻し理由"}')"
+  code="$(st_change stc03-return "$app_id" "approver1" '{"toStatus":"RETURNED","version":1,"reason":"差戻し理由"}')"
   body="${VERIFY_OUT}/http/stc03-return.body"
   if [[ "$code" != "200" ]]; then
     record_check "$id" fail "200 returned" "$code" "$body"
@@ -192,12 +188,12 @@ h = [x for x in data["history"] if x["toStatus"] == "RETURNED"]
 assert len(h) == 1
 assert h[0]["fromStatus"] == "IN_REVIEW"
 assert h[0]["reason"] == "差戻し理由"
-assert h[0]["changedBy"] == "returner"
+assert h[0]["changedBy"] == "承認 花子"
 '; then
     record_check "$id" fail "return reason stored" "json mismatch" "$body"
     return 1
   fi
-  code="$(st_change stc03-resubmit "$app_id" "resubmitter" '{"toStatus":"RECEIVED","version":2,"reason":"メモ"}')"
+  code="$(st_change stc03-resubmit "$app_id" "applicant1" '{"toStatus":"RECEIVED","version":2,"reason":"メモ"}')"
   body="${VERIFY_OUT}/http/stc03-resubmit.body"
   if [[ "$code" != "200" ]]; then
     record_check "$id" fail "200 resubmit" "$code" "$body"
@@ -213,7 +209,7 @@ assert len(data["history"]) == 4
 last = [x for x in data["history"] if x["fromStatus"] == "RETURNED"][0]
 assert last["toStatus"] == "RECEIVED"
 assert last["reason"] is None
-assert last["changedBy"] == "resubmitter"
+assert last["changedBy"] == "申請 一郎"
 kept = [x for x in data["history"] if x["toStatus"] == "RETURNED"][0]
 assert kept["reason"] == "差戻し理由"
 '; then
@@ -240,14 +236,14 @@ check_stc_04() {
     record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/reset-${id}.err"
     return 1
   fi
-  code="$(post_application stc04-create "registrar" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
+  code="$(post_application stc04-create "applicant1" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
   body="${VERIFY_OUT}/http/stc04-create.body"
   if [[ "$code" != "201" ]]; then
     record_check "$id" fail "201 create" "$code" "$body"
     return 1
   fi
   app_id="$(st_app_id "$body")"
-  code="$(st_change stc04-review "$app_id" "reviewer" '{"toStatus":"IN_REVIEW","version":0}')"
+  code="$(st_change stc04-review "$app_id" "approver1" '{"toStatus":"IN_REVIEW","version":0}')"
   if [[ "$code" != "200" ]]; then
     record_check "$id" fail "200 review" "$code" "${VERIFY_OUT}/http/stc04-review.body"
     return 1
@@ -256,7 +252,7 @@ check_stc_04() {
     record_check "$id" fail "snapshot" "query failed" "${VERIFY_OUT}/sql/st-snap-stc04-before.err"
     return 1
   }
-  code="$(st_change stc04-noreason "$app_id" "reviewer" '{"toStatus":"RETURNED","version":1}')"
+  code="$(st_change stc04-noreason "$app_id" "approver1" '{"toStatus":"RETURNED","version":1}')"
   body="${VERIFY_OUT}/http/stc04-noreason.body"
   headers="${VERIFY_OUT}/http/stc04-noreason.headers"
   if [[ "$code" != "400" ]]; then
@@ -275,20 +271,13 @@ assert all(e.get("message") for e in data["errors"])
     record_check "$id" fail "errors include reason" "json mismatch" "$body"
     return 1
   fi
-  code="$(st_change stc04-noheader "$app_id" "" '{"toStatus":"APPROVED","version":1}')"
-  body="${VERIFY_OUT}/http/stc04-noheader.body"
-  if [[ "$code" != "400" ]]; then
-    record_check "$id" fail "400 missing operator" "$code" "$body"
+  code="$(st_change stc04-notoken "$app_id" "" '{"toStatus":"APPROVED","version":1}')"
+  body="${VERIFY_OUT}/http/stc04-notoken.body"
+  if [[ "$code" != "401" ]]; then
+    record_check "$id" fail "401 without token" "$code" "$body"
     return 1
   fi
-  if ! json_assert "$body" '
-fields = [e["field"] for e in data["errors"]]
-assert "X-Operator-Name" in fields
-'; then
-    record_check "$id" fail "errors include operator" "json mismatch" "$body"
-    return 1
-  fi
-  code="$(st_change stc04-missing 999999 "reviewer" '{"toStatus":"APPROVED","version":1}')"
+  code="$(st_change stc04-missing 999999 "approver1" '{"toStatus":"APPROVED","version":1}')"
   body="${VERIFY_OUT}/http/stc04-missing.body"
   headers="${VERIFY_OUT}/http/stc04-missing.headers"
   if [[ "$code" != "404" ]]; then
@@ -304,10 +293,10 @@ assert "X-Operator-Name" in fields
     return 1
   }
   if [[ "$before" != "$after" ]]; then
-    record_check "$id" fail "db unchanged after 400 and 404" "before=$before after=$after" "${VERIFY_OUT}/sql/st-snap-stc04-after.combined"
+    record_check "$id" fail "db unchanged after 400, 401 and 404" "before=$before after=$after" "${VERIFY_OUT}/sql/st-snap-stc04-after.combined"
     return 1
   fi
-  record_check "$id" pass "missing reason and operator are 400; unknown id is 404; rows stay" "ok" "$body"
+  record_check "$id" pass "missing reason is 400; no token is 401; unknown id is 404; rows stay" "ok" "$body"
   return 0
 }
 

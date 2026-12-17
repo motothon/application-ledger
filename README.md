@@ -14,7 +14,7 @@
 
 開発用のダミー。本番で使わない。
 
-画面と API はまだこのサーバを呼ばない。後続のログイン実装が、ここにある realm を使う。
+画面（BFF）と backend が、ここにある realm のトークンを使う。
 
 起動（リポジトリ直下）:
 
@@ -250,6 +250,18 @@ cd backend
 ```
 
 デフォルト接続先: `jdbc:postgresql://localhost:5432/application_ledger`（ユーザー・パスワードも `application_ledger`）。環境変数 `SPRING_DATASOURCE_*` で変更可能。
+
+### 認証と認可
+
+Backend は OAuth2 Resource Server で、`Authorization: Bearer <JWT>` を検証するだけ（ログイン画面もセッションも持たない）。`/applications` 配下はすべてトークンが要る。
+
+- issuer: 環境変数 `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI`（既定 `http://localhost:5673/realms/application-ledger`）。`aud` に `application-ledger-api` がなければ 401。
+- 操作者名: トークンの `name`（空白を除いて1〜100文字。満たさなければ 401）。`X-Operator-Name` は読まない。
+- ロール: トップレベルの `roles`。一覧・詳細は `applicant` か `approver`、登録は `applicant`、状態変更は行き先が `RECEIVED` なら `applicant`、`IN_REVIEW`・`APPROVED`・`RETURNED` なら `approver`（契約は `openapi/openapi.yaml`）。
+- 判定の順番: 401 → 400（形式）→ 403 → 404 → 400（理由）→ 409。
+- 画面は別オリジンから直接呼ばない（BFF が中継する）ので、CORS は設定していない。
+
+Backend のテストは Keycloak なしで通る。テスト用の鍵で署名したトークンを、本番と同じ設定（issuer、aud、署名）で検証する。
 
 ## Frontend
 

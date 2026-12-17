@@ -14,8 +14,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -30,7 +30,6 @@ import com.motothon.applicationledger.application.ApplicationNotFoundException;
 import com.motothon.applicationledger.application.InputError;
 import com.motothon.applicationledger.application.InvalidInputException;
 import com.motothon.applicationledger.application.StatusConflictException;
-import com.motothon.applicationledger.operator.OperatorContext;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -48,9 +47,9 @@ public class ApiExceptionHandler {
 		return badRequest(request, ex.getErrors());
 	}
 
-	@ExceptionHandler(MissingRequestHeaderException.class)
-	ResponseEntity<ProblemDetail> missingHeader(MissingRequestHeaderException ex, HttpServletRequest request) {
-		return badRequest(request, List.of(new InputError(ex.getHeaderName(), "必須です")));
+	@ExceptionHandler(AccessDeniedException.class)
+	ResponseEntity<ProblemDetail> accessDenied(AccessDeniedException ex, HttpServletRequest request) {
+		return problem(HttpStatus.FORBIDDEN, "Forbidden", "この操作をする権限がありません", request, null);
 	}
 
 	@ExceptionHandler(ApplicationNotFoundException.class)
@@ -81,8 +80,7 @@ public class ApiExceptionHandler {
 		ex.visitResults(new HandlerMethodValidationException.Visitor() {
 			@Override
 			public void requestHeader(RequestHeader header, org.springframework.validation.method.ParameterValidationResult result) {
-				String name = header.value().isEmpty() ? OperatorContext.HEADER_NAME : header.value();
-				add(errors, name, messageForHeader(result.getArgument()));
+				add(errors, header.value(), "値が不正です");
 			}
 
 			@Override
@@ -162,9 +160,6 @@ public class ApiExceptionHandler {
 			String path = violation.getPropertyPath() == null ? "request" : violation.getPropertyPath().toString();
 			int dot = path.lastIndexOf('.');
 			String field = dot >= 0 ? path.substring(dot + 1) : path;
-			if ("xOperatorName".equals(field)) {
-				field = OperatorContext.HEADER_NAME;
-			}
 			add(errors, field, messageForRejected(violation.getInvalidValue(), null));
 		});
 		if (errors.isEmpty()) {
@@ -276,13 +271,6 @@ public class ApiExceptionHandler {
 			case "id" -> "値が不正です";
 			default -> "値が不正です";
 		};
-	}
-
-	private static String messageForHeader(Object value) {
-		if (value == null || (value instanceof String text && text.isBlank())) {
-			return "必須です";
-		}
-		return "100文字以内で指定してください";
 	}
 
 	private static String messageForRejected(Object rejected, String code) {

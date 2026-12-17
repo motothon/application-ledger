@@ -63,6 +63,19 @@ describe("BFF の中継", () => {
     spy.mockRestore();
   });
 
+  it("セッションが無いときは 401 で、backend を呼ばずに Cookie を捨てさせる", async () => {
+    const fetchImpl = vi.fn();
+    const refresh = vi.fn();
+    const result = await handleBff(request(`${app}/bff/applications`, "GET"), {
+      ...deps(session(), 1_000, refresh, fetchImpl),
+      session: null,
+    });
+    expect(result.status).toBe(401);
+    expect(result.clearSession).toBe(true);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("POST の Origin が違う、または無いときは 403 で backend を呼ばない", async () => {
     const fetchImpl = vi.fn();
     const current = session({ accessExpiresAtMs: 5_000 });
@@ -84,7 +97,7 @@ describe("BFF の中継", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("ブラウザの Cookie と Authorization は渡さず、セッションのトークンと name だけを付ける", async () => {
+  it("ブラウザの Cookie と Authorization は渡さず、セッションのトークンだけを付ける（X-Operator-Name は送らない）", async () => {
     const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
       new Response("{}", { status: 201, headers: { "content-type": "application/json" } }),
     );
@@ -98,6 +111,7 @@ describe("BFF の中継", () => {
           accept: "application/json",
           cookie: "ledger_session=browser-cookie",
           authorization: "Bearer stolen",
+          "x-operator-name": "forged",
         },
         "{\"title\":\"a\"}",
       ),
@@ -110,9 +124,8 @@ describe("BFF の中継", () => {
     expect(headers.get("authorization")).toBe("Bearer old-access-token");
     expect(headers.get("cookie")).toBeNull();
     expect(headers.get("authorization")).not.toContain("stolen");
-    const encoded = headers.get("x-operator-name") ?? "";
-    const bytes = Uint8Array.from([...encoded], (char) => char.charCodeAt(0));
-    expect(new TextDecoder().decode(bytes)).toBe("申請 一郎");
+    expect(headers.get("x-operator-name")).toBeNull();
+    expect([...headers.keys()].sort()).toEqual(["accept", "authorization", "content-type"]);
     expect(init.redirect).toBe("manual");
     expect(new TextDecoder().decode(init.body as Uint8Array)).toBe("{\"title\":\"a\"}");
     expect(new TextDecoder().decode(result.body)).not.toContain("old-access-token");

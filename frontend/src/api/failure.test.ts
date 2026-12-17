@@ -15,6 +15,15 @@ describe("エラーの出し分け", () => {
     expect(failureMessage(failure)).toContain("読み直して");
   });
 
+  it("403 は権限がありません、401 はログインが必要と出し、backend の本文は使わない", () => {
+    const forbidden = failureFromResponse(403, { detail: "この操作をする権限がありません" });
+    expect(forbidden.kind).toBe("forbidden");
+    expect(failureMessage(forbidden)).toBe("権限がありません。");
+    const unauthorized = failureFromResponse(401, { detail: "認証が必要です" });
+    expect(unauthorized.kind).toBe("unauthorized");
+    expect(failureMessage(unauthorized)).toBe("ログインが必要です。");
+  });
+
   it("404 は見つからない", () => {
     const failure = failureFromResponse(404, { detail: "申請が見つかりません" });
     expect(failure.kind).toBe("not-found");

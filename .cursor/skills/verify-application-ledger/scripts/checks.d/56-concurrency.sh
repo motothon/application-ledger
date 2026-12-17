@@ -28,9 +28,9 @@ cnc_change() {
   local slug="$1"
   local app_id="$2"
   local json="$3"
-  local headers="${VERIFY_OUT}/${slug}.req.headers"
+  local headers
   local body="${VERIFY_OUT}/${slug}.req.json"
-  printf 'Content-Type: application/json\nX-Operator-Name: reviewer\n' >"$headers"
+  headers="$(auth_request_headers "$slug" approver1)" || return 1
   printf '%s' "$json" >"$body"
   http POST "http://127.0.0.1:${VERIFY_BACKEND_PORT}/applications/${app_id}/status-changes" \
     "$headers" "$body" "${VERIFY_OUT}/http" "$slug"
@@ -43,7 +43,7 @@ check_cnc_01() {
     record_check "$id" fail "tables reset" "failed" "${VERIFY_OUT}/sql/reset-${id}.err"
     return 1
   fi
-  code="$(post_application cnc01-create "registrar" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
+  code="$(post_application cnc01-create "applicant1" '{"applicantName":"山田 太郎","title":"出張申請","body":"本文です"}')"
   body="${VERIFY_OUT}/http/cnc01-create.body"
   if [[ "$code" != "201" ]]; then
     record_check "$id" fail "201 create" "$code" "$body"
