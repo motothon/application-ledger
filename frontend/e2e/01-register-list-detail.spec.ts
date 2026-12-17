@@ -17,7 +17,7 @@ test("0件から登録し、一覧と詳細とページを行き来できる", a
   await expect(history).toHaveCount(1);
   await expect(history.locator("td").nth(0)).toHaveText("なし");
   await expect(history.locator("td").nth(1)).toHaveText("受付");
-  await expect(history.locator("td").nth(2)).toHaveText("検証担当");
+  await expect(history.locator("td").nth(2)).toHaveText("申請 一郎");
 
   await page.goto("/");
   await expect(page.getByRole("link", { name: "件名A" })).toBeVisible();

@@ -1,12 +1,11 @@
-import { apiBaseUrl } from "./base-url";
 import { createApiClient } from "./client";
-import { asHeaderByteString } from "./header-value";
 import {
   failureFromNetwork,
   failureFromResponse,
   type Failure,
   type ProblemDetail,
 } from "./failure";
+import { redirectIfUnauthenticated } from "./unauthenticated";
 import type { components } from "./schema";
 
 export type ApplicationDetail = components["schemas"]["ApplicationDetail"];
@@ -23,10 +22,6 @@ type ClientResult<T> = {
   response: Response;
 };
 
-function missingBase(): Failure {
-  return { kind: "other", detail: "APIの接続先が設定されていません。" };
-}
-
 function asProblem(error: unknown): ProblemDetail | null {
   if (!error || typeof error !== "object") {
     return null;
@@ -35,11 +30,11 @@ function asProblem(error: unknown): ProblemDetail | null {
 }
 
 async function call<T>(run: () => Promise<ClientResult<T>>): Promise<ApiResult<T>> {
-  if (!apiBaseUrl()) {
-    return { ok: false, failure: missingBase() };
-  }
   try {
     const result = await run();
+    if (typeof window !== "undefined") {
+      redirectIfUnauthenticated(result.response.status, window.location);
+    }
     if (result.response.ok && result.data !== undefined) {
       return { ok: true, data: result.data };
     }
@@ -70,15 +65,13 @@ export function listApplications(query: {
   );
 }
 
-export function createApplication(input: {
-  operatorName: string;
-  body: CreateApplicationRequest;
-}): Promise<ApiResult<ApplicationDetail>> {
+export function createApplication(body: CreateApplicationRequest): Promise<ApiResult<ApplicationDetail>> {
   return call(() =>
-    createApiClient().POST("/applications", {
-      params: { header: { "X-Operator-Name": asHeaderByteString(input.operatorName) } },
-      body: input.body,
-    }),
+    createApiClient().POST(
+      "/applications",
+      // 生成型は T11 まで X-Operator-Name を必須にしている。ブラウザは付けない。BFF がトークンの name を入れる。
+      { body } as Parameters<ReturnType<typeof createApiClient>["POST"]>[1],
+    ),
   );
 }
 
@@ -92,16 +85,16 @@ export function getApplication(id: number): Promise<ApiResult<ApplicationDetail>
 
 export function changeApplicationStatus(input: {
   id: number;
-  operatorName: string;
   body: StatusChangeRequest;
 }): Promise<ApiResult<ApplicationDetail>> {
   return call(() =>
-    createApiClient().POST("/applications/{id}/status-changes", {
-      params: {
-        path: { id: input.id },
-        header: { "X-Operator-Name": asHeaderByteString(input.operatorName) },
-      },
-      body: input.body,
-    }),
+    createApiClient().POST(
+      "/applications/{id}/status-changes",
+      // 生成型は T11 まで X-Operator-Name を必須にしている。ブラウザは付けない。BFF がトークンの name を入れる。
+      {
+        params: { path: { id: input.id } },
+        body: input.body,
+      } as Parameters<ReturnType<typeof createApiClient>["POST"]>[1],
+    ),
   );
 }

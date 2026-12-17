@@ -68,11 +68,5 @@ export function fieldsByName(failure: Failure): Record<string, string> {
 }
 
 export function isKnownInputField(field: string): boolean {
-  return (
-    field === "applicantName" ||
-    field === "title" ||
-    field === "body" ||
-    field === "reason" ||
-    field === "X-Operator-Name"
-  );
+  return field === "applicantName" || field === "title" || field === "body" || field === "reason";
 }

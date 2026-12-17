@@ -253,15 +253,21 @@ cd backend
 
 ## Frontend
 
-画面はブラウザから Backend を直接呼ぶ。開発サーバーは **5678**、API は **5671**（どちらも 5671〜5699）。
+画面は Keycloak でログインし、ブラウザは同じオリジンの Next.js（`/bff/applications`）だけを呼ぶ。開発サーバーは **5678**、Backend は **5671**、Keycloak は **5673**（どれも 5671〜5699）。画面の URL は `localhost` に揃える（`127.0.0.1` にはしない）。
 
 ```bash
 cd frontend
 npm ci
-NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:5671 npm run dev
+BACKEND_BASE_URL=http://127.0.0.1:5671 \
+APP_BASE_URL=http://localhost:5678 \
+AUTH_ISSUER=http://localhost:5673/realms/application-ledger \
+AUTH_CLIENT_ID=application-ledger-web \
+AUTH_CLIENT_SECRET=dev-only-dummy-secret \
+AUTH_SESSION_SECRET=dev-only-dummy-session-secret-key \
+npm run dev
 ```
 
-ブラウザで http://127.0.0.1:5678 を開く。
+`AUTH_CLIENT_SECRET` とユーザーのパスワードは開発用のダミー（realm ファイルと同じ）。`AUTH_SESSION_SECRET` も開発用のダミーで、本番で使わない。ブラウザで http://localhost:5678 を開く。未ログインなら Keycloak のログインへ移る。
 
 Backend の例（PostgreSQL が起動していること）:
 
@@ -273,9 +279,7 @@ SPRING_DATASOURCE_PASSWORD=application_ledger \
 ./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=5671
 ```
 
-CORS は `127.0.0.1` と `localhost` の 5671〜5699 だけを許可する。
-
-型・単体テスト・ビルド:
+型・単体テスト・ビルド（Keycloak は不要）:
 
 ```bash
 cd frontend
@@ -284,11 +288,11 @@ npm test
 npm run build
 ```
 
-Playwright（上の Backend と画面が起動していること。0件の確認は空のデータベースが前提）:
+Playwright（Keycloak、Backend、画面が起動していること。0件の確認は空のデータベースが前提。global-setup が applicant1 と approver1 でログインする）:
 
 ```bash
 cd frontend
-API_BASE_URL=http://127.0.0.1:5671 FRONTEND_BASE_URL=http://127.0.0.1:5678 npm run test:e2e
+FRONTEND_BASE_URL=http://localhost:5678 npm run test:e2e
 ```
 
 詳細は [AGENTS.md](./AGENTS.md) を参照。

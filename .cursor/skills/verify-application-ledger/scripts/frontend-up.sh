@@ -12,6 +12,12 @@ if port_listening "$port"; then
   exit 1
 fi
 record "starting frontend on port ${port}"
+export BACKEND_BASE_URL="http://127.0.0.1:${VERIFY_BACKEND_PORT:?}"
+export APP_BASE_URL="http://localhost:${port}"
+export AUTH_ISSUER="${AUTH_ISSUER:-http://localhost:5673/realms/application-ledger}"
+export AUTH_CLIENT_ID="${AUTH_CLIENT_ID:-application-ledger-web}"
+export AUTH_CLIENT_SECRET="${AUTH_CLIENT_SECRET:-dev-only-dummy-secret}"
+export AUTH_SESSION_SECRET="${AUTH_SESSION_SECRET:-dev-only-dummy-session-secret-key}"
 setsid bash -c "cd \"${VERIFY_ROOT}/frontend\" && exec npx next start -p \"${port}\"" \
   >>"${VERIFY_OUT}/frontend.log" 2>&1 &
 pid=$!

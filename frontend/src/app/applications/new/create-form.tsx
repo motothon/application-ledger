@@ -7,13 +7,11 @@ import type { FormEvent } from "react";
 import { createApplication } from "@/api/applications";
 import { fieldsByName, isKnownInputField, type Failure } from "@/api/failure";
 import { FailureNotice } from "@/components/failure-notice";
-import { useOperator } from "@/components/operator";
 import { TextField } from "@/components/text-field";
-import { createApplicationSchema, operatorNameSchema } from "@/domain/validation";
+import { createApplicationSchema } from "@/domain/validation";
 
 export function CreateForm() {
   const router = useRouter();
-  const { name, setError } = useOperator();
   const [applicantName, setApplicantName] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -25,7 +23,6 @@ export function CreateForm() {
     event.preventDefault();
     setFailure(null);
     const parsed = createApplicationSchema.safeParse({ applicantName, title, body });
-    const operator = operatorNameSchema.safeParse(name);
     const nextErrors: Record<string, string> = {};
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -35,30 +32,16 @@ export function CreateForm() {
         }
       }
     }
-    if (!operator.success) {
-      const message = operator.error.issues[0]?.message ?? "操作する人を入力してください";
-      nextErrors["X-Operator-Name"] = message;
-      setError(message);
-    } else {
-      setError(null);
-    }
     setFieldErrors(nextErrors);
-    if (!parsed.success || !operator.success) {
+    if (!parsed.success) {
       return;
     }
     setPending(true);
-    const result = await createApplication({
-      operatorName: operator.data,
-      body: parsed.data,
-    });
+    const result = await createApplication(parsed.data);
     setPending(false);
     if (!result.ok) {
       if (result.failure.kind === "invalid") {
-        const serverFields = fieldsByName(result.failure);
-        setFieldErrors(serverFields);
-        if (serverFields["X-Operator-Name"]) {
-          setError(serverFields["X-Operator-Name"]);
-        }
+        setFieldErrors(fieldsByName(result.failure));
       }
       setFailure(result.failure);
       return;

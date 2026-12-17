@@ -30,11 +30,31 @@ check_ui_01() {
 
   # 先行の API チェックで行が入っている。空にするのは Playwright の global-setup が一箇所。
   # E2E_RESET_DB=1 を明示したときだけ。PG* はスキルが起動した DB を指す。
+  record "UI: keycloak"
+  if ! docker compose -f "${VERIFY_ROOT}/compose.yaml" up -d keycloak >>"$log" 2>&1; then
+    record_check "$id" fail "keycloak up" "failed" "$log"
+    return 1
+  fi
+  local cid status
+  cid="$(docker compose -f "${VERIFY_ROOT}/compose.yaml" ps -q keycloak)"
+  status="missing"
+  for _ in $(seq 1 90); do
+    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || echo missing)"
+    if [[ "$status" == "healthy" ]]; then
+      break
+    fi
+    sleep 2
+  done
+  if [[ "$status" != "healthy" ]]; then
+    docker compose -f "${VERIFY_ROOT}/compose.yaml" logs keycloak >>"$log" 2>&1 || true
+    record_check "$id" fail "keycloak healthy" "$status" "$log"
+    return 1
+  fi
+
   record "UI: playwright"
   if ! (
     cd "$frontend" &&
-      export API_BASE_URL="http://127.0.0.1:${VERIFY_BACKEND_PORT}" &&
-      export FRONTEND_BASE_URL="http://127.0.0.1:${VERIFY_FRONTEND_PORT}" &&
+      export FRONTEND_BASE_URL="http://localhost:${VERIFY_FRONTEND_PORT}" &&
       export E2E_RESET_DB=1 &&
       export PGHOST=127.0.0.1 &&
       export PGPORT="${VERIFY_DB_PORT}" &&

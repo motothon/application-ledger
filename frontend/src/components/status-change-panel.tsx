@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 import type { ApplicationStatus, StatusChangeRequest } from "@/api/applications";
-import { useOperator } from "@/components/operator";
 import { actionsFor } from "@/domain/status";
 import { prepareStatusChange } from "@/domain/status-change";
 
@@ -18,9 +17,8 @@ export function StatusChangePanel({
   version: number;
   pending: boolean;
   serverReasonError: string | null;
-  onSubmit: (body: StatusChangeRequest, operatorName: string) => void;
+  onSubmit: (body: StatusChangeRequest) => void;
 }) {
-  const { name, setError } = useOperator();
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const actions = actionsFor(status);
@@ -36,17 +34,14 @@ export function StatusChangePanel({
     const prepared = prepareStatusChange({
       action,
       reason,
-      operatorName: name,
       version,
     });
     if (!prepared.ok) {
       setReasonError(prepared.fields.reason ?? null);
-      setError(prepared.fields["X-Operator-Name"] ?? null);
       return;
     }
     setReasonError(null);
-    setError(null);
-    onSubmit(prepared.body, prepared.operatorName);
+    onSubmit(prepared.body);
   }
 
   return (
