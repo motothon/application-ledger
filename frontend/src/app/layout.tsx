@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+
+import { OperatorProvider } from "@/components/operator";
+
 import "./globals.css";
 
 const geistSans = Geist({
@@ -25,7 +28,7 @@ export default function RootLayout({
   return (
     <html lang="ja">
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
-        {children}
+        <OperatorProvider>{children}</OperatorProvider>
       </body>
     </html>
   );

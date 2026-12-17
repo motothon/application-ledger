@@ -3,11 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
+    "dev": "next dev --turbopack -p 5678",
     "build": "next build --turbopack",
-    "start": "next start",
+    "start": "next start -p 5678",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
     "generate:api": "openapi-typescript ../openapi/openapi.yaml -o src/api/schema.d.ts",
     "check:api": "mkdir -p .openapi-check && openapi-typescript ../openapi/openapi.yaml -o .openapi-check/schema.d.ts && diff -q .openapi-check/schema.d.ts src/api/schema.d.ts"
   },
@@ -15,16 +17,21 @@
     "next": "15.5.29",
     "openapi-fetch": "^0.17.0",
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.66.0",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
+    "jsdom": "^31.3.0",
     "openapi-typescript": "^7.13.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }
