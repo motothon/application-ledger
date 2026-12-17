@@ -116,3 +116,10 @@ jobs:
           API_BASE_URL: http://127.0.0.1:5671
           FRONTEND_BASE_URL: http://127.0.0.1:5672
         run: npx playwright test
+
+  final-newline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tracked text files end with a newline
+        run: bash .github/check-final-newline.sh
