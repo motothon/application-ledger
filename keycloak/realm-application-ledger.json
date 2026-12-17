@@ -1,0 +1,226 @@
+{
+  "realm": "application-ledger",
+  "displayName": "application-ledger（開発用のダミー値。本番で使わない）",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": false,
+  "attributes": {
+    "devNotice": "開発用のダミー値。本番で使わない。開発用のダミー。本番で使わない。"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "applicant",
+        "description": "申請者",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "approver",
+        "description": "承認者",
+        "composite": false,
+        "clientRole": false
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "application-ledger-web",
+      "name": "application-ledger-web",
+      "description": "開発用のダミー値。本番で使わない。開発用のダミー。本番で使わない。",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "dev-only-dummy-secret",
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "bearerOnly": false,
+      "consentRequired": false,
+      "frontchannelLogout": true,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "http://localhost:5671/*",
+        "http://localhost:5672/*",
+        "http://localhost:5673/*",
+        "http://localhost:5674/*",
+        "http://localhost:5675/*",
+        "http://localhost:5676/*",
+        "http://localhost:5677/*",
+        "http://localhost:5678/*",
+        "http://localhost:5679/*",
+        "http://localhost:5680/*",
+        "http://localhost:5681/*",
+        "http://localhost:5682/*",
+        "http://localhost:5683/*",
+        "http://localhost:5684/*",
+        "http://localhost:5685/*",
+        "http://localhost:5686/*",
+        "http://localhost:5687/*",
+        "http://localhost:5688/*",
+        "http://localhost:5689/*",
+        "http://localhost:5690/*",
+        "http://localhost:5691/*",
+        "http://localhost:5692/*",
+        "http://localhost:5693/*",
+        "http://localhost:5694/*",
+        "http://localhost:5695/*",
+        "http://localhost:5696/*",
+        "http://localhost:5697/*",
+        "http://localhost:5698/*",
+        "http://localhost:5699/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5671",
+        "http://localhost:5672",
+        "http://localhost:5673",
+        "http://localhost:5674",
+        "http://localhost:5675",
+        "http://localhost:5676",
+        "http://localhost:5677",
+        "http://localhost:5678",
+        "http://localhost:5679",
+        "http://localhost:5680",
+        "http://localhost:5681",
+        "http://localhost:5682",
+        "http://localhost:5683",
+        "http://localhost:5684",
+        "http://localhost:5685",
+        "http://localhost:5686",
+        "http://localhost:5687",
+        "http://localhost:5688",
+        "http://localhost:5689",
+        "http://localhost:5690",
+        "http://localhost:5691",
+        "http://localhost:5692",
+        "http://localhost:5693",
+        "http://localhost:5694",
+        "http://localhost:5695",
+        "http://localhost:5696",
+        "http://localhost:5697",
+        "http://localhost:5698",
+        "http://localhost:5699"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-application-ledger-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "application-ledger-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-full-name-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "application-ledger-web",
+      "roles": [
+        "applicant",
+        "approver"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "applicant1",
+      "enabled": true,
+      "email": "applicant1@example.com",
+      "emailVerified": true,
+      "firstName": "申請",
+      "lastName": "一郎",
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-dummy",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "applicant"
+      ]
+    },
+    {
+      "username": "approver1",
+      "enabled": true,
+      "email": "approver1@example.com",
+      "emailVerified": true,
+      "firstName": "承認",
+      "lastName": "花子",
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-dummy",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "approver"
+      ]
+    },
+    {
+      "username": "norole1",
+      "enabled": true,
+      "email": "norole1@example.com",
+      "emailVerified": true,
+      "firstName": "権限",
+      "lastName": "なし",
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-dummy",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

@@ -9,15 +9,18 @@
 | Backend | Java 25, Spring Boot 4.x, Maven Wrapper, PostgreSQL |
 | Frontend | Next.js (App Router), React, TypeScript（`strict`） |
 | テスト（Backend） | JUnit 5, Testcontainers（PostgreSQL 実機） |
+| 開発用認証 | Keycloak 26.8.3（`compose.yaml`。ダミー値。本番で使わない） |
 
-静的解析（Checkstyle 等）や PIT は入れない。本 PR 範囲外: ログイン、Flyway、OpenAPI 実装、本番運用一式。
+静的解析（Checkstyle 等）や PIT は入れない。画面のログインと本番運用はまだ置かない。開発用 Keycloak はダミー値で、本番では使わない。
 
 ## ディレクトリ
 
 ```
-backend/          # Spring Boot API（将来）
+backend/          # Spring Boot API
 frontend/         # Next.js UI
-openapi/          # （今後）OpenAPI 仕様の置き場
+openapi/          # OpenAPI 仕様
+keycloak/         # 開発用 Keycloak の realm（ダミー値。本番で使わない）
+compose.yaml      # 開発用 Keycloak
 .github/workflows # CI
 ```
 
@@ -32,6 +35,10 @@ HTTP → **Controller** → **Service** → **Repository** → PostgreSQL
 ## よく使うコマンド
 
 ```bash
+# 開発用 Keycloak（リポジトリ直下。ダミー値。本番で使わない）
+docker compose up -d keycloak    # 起動。ホストのポートは 5673
+docker compose stop keycloak     # 停止
+
 # Backend（backend/ で）
 ./mvnw verify          # ビルド・テスト（Testcontainers で PostgreSQL）
 
@@ -50,7 +57,7 @@ npm run dev            # 開発サーバー
 
 ## 検証スキル（T2）
 
-検証担当用: `.cursor/skills/verify-application-ledger/`。`scripts/doctor.sh` のあと `scripts/run.sh --suite all`。Backend/Frontend はポート **5671〜5699**（8080・4813・3000 は使わない）。証拠は `verification-artifacts/`。
+検証担当用: `.cursor/skills/verify-application-ledger/`。`scripts/doctor.sh` のあと `scripts/run.sh --suite all`。Backend/Frontend はポート **5671〜5699**（8080・4813・3000 は使わない）。開発用 Keycloak は **5673**。証拠は `verification-artifacts/`。
 
 ## DB マイグレーション（Flyway）
 

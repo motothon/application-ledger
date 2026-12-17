@@ -1,0 +1,16 @@
+# 開発用のダミー値。本番で使わない。
+# 開発用のダミー。本番で使わない。
+# Keycloak だけを起動する。ホストの 5673 をコンテナの 8080 に出す。
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "5673:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: dev-only-dummy
+      KC_HOSTNAME: http://localhost:5673
+      KC_HTTP_ENABLED: "true"
+    volumes:
+      - ./keycloak/realm-application-ledger.json:/opt/keycloak/data/import/realm-application-ledger.json:ro
